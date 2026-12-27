@@ -27,7 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.ejl191.music.Order
+import com.ejl191.music.core.Order
 import com.ejl191.music.core.Sort
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -106,20 +106,21 @@ fun SearchBox(text: String, cleared: Int, hint: String, onText: (String) -> Unit
     )
 }
 
-/** Says how a list is sorted, and opens a menu to change it. */
+/** Says how a list is sorted, and opens a menu to change it. [onMore] opens the page for several fields, as does the button once there are several. */
 @Composable
-fun SortButton(order: Order, options: List<Sort>, onChange: (Order) -> Unit) = Box {
+fun SortButton(order: Order, options: List<Sort>, onMore: () -> Unit, onChange: (Order) -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
-    fun direction(down: Boolean) = if (down) order.sort.falling else order.sort.up
-    fun midway(words: String) = if (words[1] == ' ') words else words.replaceFirstChar(Char::lowercase) // "A to Z" keeps its capitals.
-    TextButton({ open = true }, Modifier.semantics { contentDescription = "Sorted by ${order.sort.label}, ${midway(direction(order.down))}. Change" }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-        Text("${order.sort.label}, ${midway(direction(order.down))}", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val (sort, falling) = order.first
+    TextButton({ if (order.by.size > 1) onMore() else open = true }, Modifier.semantics { contentDescription = "Sorted by ${order.words(full = true)}. Change" }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+        Text(order.words(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Canvas(Modifier.padding(start = 8.dp).size(8.dp, 5.dp)) { drawLine(Deco.Accent, Offset.Zero, Offset(center.x, size.height), 1.5f.dp.toPx()); drawLine(Deco.Accent, Offset(center.x, size.height), Offset(size.width, 0f), 1.5f.dp.toPx()) }
     }
     DropdownMenu(open, { open = false }, containerColor = Deco.Panel, shape = MaterialTheme.shapes.extraSmall, border = androidx.compose.foundation.BorderStroke(1.dp, Deco.Line)) {
-        listOf(true, false).forEach { down -> Choice(direction(down), down == order.down) { onChange(order.copy(down = down)); open = false } }
+        listOf(true, false).forEach { down -> Choice(if (down) sort.falling else sort.up, down == falling) { onChange(Order(sort, down)); open = false } }
         HorizontalDivider(color = Deco.Line)
-        options.forEach { s -> Choice(s.label, s == order.sort) { onChange(if (s == order.sort) order else Order(s)); open = false } }
+        options.forEach { s -> Choice(s.label, s == sort) { if (s != sort) onChange(Order(s)); open = false } }
+        HorizontalDivider(color = Deco.Line)
+        Choice("Sort by several fields", false) { open = false; onMore() }
     }
 }
 
@@ -129,7 +130,7 @@ private fun Choice(label: String, chosen: Boolean, onClick: () -> Unit) = Dropdo
     leadingIcon = { Canvas(Modifier.size(10.dp)) { if (chosen) drawIntoCanvas { Glyphs.diamond(it.nativeCanvas, center.x, center.y, size.minDimension / 2, Glyphs.fill(Deco.Accent.toArgb())) } } },
 )
 
-/** One line of a list: a name, smaller words under it, and one or two figures at the right. */
+/** One line of a list: a name, smaller words under it, and figures at the right, those in [under] each on their own line. */
 @Composable
 fun ListLine(title: String, detail: String?, figure: String, modifier: Modifier = Modifier, under: String? = null, rank: Int? = null, onClick: () -> Unit) = Row(
     modifier.fillMaxWidth().clickable(onClick = onClick).drawBehind { drawLine(Deco.Line.copy(alpha = 0.4f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx() / 2) }.heightIn(min = 56.dp).padding(vertical = 8.dp),
@@ -140,9 +141,9 @@ fun ListLine(title: String, detail: String?, figure: String, modifier: Modifier 
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!detail.isNullOrEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = Deco.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    Column(horizontalAlignment = Alignment.End) {
+    Column(Modifier.widthIn(max = 180.dp), horizontalAlignment = Alignment.End) {
         Text(figure, style = MaterialTheme.typography.bodyMedium, maxLines = 1, textAlign = TextAlign.End)
-        if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = Deco.Muted, maxLines = 1, textAlign = TextAlign.End)
+        if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = Deco.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
     }
 }
 

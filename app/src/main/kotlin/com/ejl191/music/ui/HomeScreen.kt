@@ -74,6 +74,7 @@ fun HomeScreen(s: Screen, notice: Notice?, onNoticeShown: (Notice) -> Unit, acti
                         if (about != null) AboutScreen(about, s, actions) else if (s.library != null && s.library.find(page.shelf, page.key) == null) Gone(actions) else Waiting()
                     }
                     is Page.Filters -> FilterScreen(page.tab, s, actions)
+                    is Page.Sorting -> SortScreen(page.tab, s, actions)
                     Page.Files -> FilesScreen(s, actions)
                     Page.Phone -> PhoneScreen(s, actions)
                     Page.Sources -> SourcesScreen(actions)

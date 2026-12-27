@@ -47,7 +47,7 @@ fun WelcomeScreen(s: Screen, actions: Actions) = Column(Modifier.fillMaxSize().v
 private fun Controls(tab: Tab, view: View, hint: String, order: Order, options: List<Sort>, onOrder: (Order) -> Unit, summary: String, actions: Actions) {
     SearchBox(view.text, view.cleared, hint, { t -> actions.change(tab) { it.copy(text = t) } }) { actions.change(tab) { it.copy(text = "", cleared = it.cleared + 1) } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { SortButton(order, options, onOrder) }
+        Box(Modifier.weight(1f)) { SortButton(order, options, { actions.open(Page.Sorting(tab)) }, onOrder) }
         TextButton({ actions.open(Page.Filters(tab)) }, Modifier.semantics { contentDescription = "Filter by date or genre" }) { Text("Filter") }
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -91,14 +91,22 @@ fun PlaysScreen(p: PlaysList, s: Screen, actions: Actions) = Column(Modifier.fil
                 val time = p.library.time(play)
                 ListLine(
                     song.name, listOfNotNull(song.artist, p.library.album(play)?.name).joinToString(" · "), clock.day(time), Modifier.padding(end = 12.dp),
-                    under = when (p.order.sort) { Sort.LENGTH -> if (song.lengthMs > 0) length(song.lengthMs) else "Length not known"; Sort.GENRE -> song.genres.firstOrNull()?.let(::genreName) ?: "No genre"; else -> clock.time(time) },
+                    under = p.order.by.mapNotNull {
+                        when (it.sort) {
+                            Sort.TOTAL -> plays(p.library.total(play))
+                            Sort.LENGTH -> if (song.lengthMs > 0) length(song.lengthMs) else "Length not known"
+                            Sort.GENRE -> song.genres.firstOrNull()?.let(::genreName) ?: "No genre"
+                            else -> null
+                        }
+                    }.take(2).ifEmpty { listOf(clock.time(time)) }.joinToString("\n"),
                 ) { actions.open(Page.Detail(Shelf.SONGS, song.key)) }
             }
         }
         FastScroll(list, p.plays.size) { i ->
             val play = p.plays[i.coerceIn(p.plays.indices)]
             val song = p.library.song(play)
-            when (p.order.sort) {
+            when (p.order.first.sort) {
+                Sort.TOTAL -> plays(p.library.total(play))
                 Sort.TITLE -> initial(song.name); Sort.ARTIST -> initial(song.artist); Sort.ALBUM -> initial(p.library.album(play)?.name)
                 Sort.GENRE -> song.genres.firstOrNull()?.let(::genreName) ?: "None"; Sort.LENGTH -> if (song.lengthMs > 0) length(song.lengthMs) else "Not known"
                 else -> clock.month(p.library.time(play))
@@ -139,21 +147,22 @@ fun LibraryScreen(l: ShelfList, s: Screen, actions: Actions) = Column(Modifier.f
     val list = rememberLazyListState()
     var seen by rememberSaveable { mutableStateOf("${l.shelf} ${l.order} ${l.view}") }
     LaunchedEffect(l.shelf, l.order, l.view) { "${l.shelf} ${l.order} ${l.view}".let { if (it != seen) { seen = it; list.scrollToItem(0) } } }
-    val byPlays = l.order.sort == Sort.PLAYS && l.order.down
+    val byPlays = l.order.first == By(Sort.PLAYS)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (l.rows.isEmpty()) item {
                 if (l.shelf == Shelf.GENRES && l.library.genres.isEmpty()) Help("Genres appear here once they have been looked up. That starts by itself after you add plays, and needs a connection.", Modifier.padding(vertical = 32.dp)) else Nothing(l.view)
             }
             itemsIndexed(l.rows) { i, r ->
-                ListLine(r.name(), r.detail(), r.figure(l.order.sort, clock), Modifier.padding(end = 12.dp), under = if (l.order.sort in listOf(Sort.PLAYS, Sort.NAME, Sort.ARTIST, Sort.ALBUM, Sort.GENRE)) null else plays(r.plays), rank = if (byPlays && l.view.text.isBlank()) i + 1 else null) {
+                val figures = r.figures(l.order, clock)
+                ListLine(r.name(), r.detail(), figures.first(), Modifier.padding(end = 12.dp), under = figures.drop(1).joinToString("\n").ifEmpty { null }, rank = if (byPlays && l.view.text.isBlank()) i + 1 else null) {
                     actions.open(Page.Detail(l.shelf, r.entry.key))
                 }
             }
         }
         FastScroll(list, l.rows.size) { i ->
             val r = l.rows[i.coerceIn(l.rows.indices)]
-            when (l.order.sort) { Sort.NAME -> initial(r.entry.name); Sort.ARTIST -> initial(r.entry.artist); Sort.ALBUM -> initial(r.entry.album); Sort.GENRE -> r.entry.genres.firstOrNull()?.let(::genreName) ?: "None"; else -> r.figure(l.order.sort, clock) }
+            when (l.order.first.sort) { Sort.NAME -> initial(r.entry.name); Sort.ARTIST -> initial(r.entry.artist); Sort.ALBUM -> initial(r.entry.album); Sort.GENRE -> r.entry.genres.firstOrNull()?.let(::genreName) ?: "None"; else -> r.figure(l.order.first.sort, clock) }
         }
     }
 }
@@ -165,10 +174,9 @@ private fun count(shelf: Shelf, n: Int) = "${number(n)} ${shelf.label.lowercase(
 @Composable
 fun FilterScreen(tab: Tab, s: Screen, actions: Actions) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     val view = s.place.view(tab)
-    val found = if (tab == Tab.LIBRARY) s.shelf?.let { count(it.shelf, it.rows.size) } else s.plays?.let { plays(it.plays.size) }
     PageTitle("Filter", if (tab == Tab.LIBRARY) "Library" else "Plays", actions::back) { if (view.narrowed) TextButton({ actions.change(tab) { it.copy(period = Period.All, genre = null) } }) { Text("Clear") } }
     Panel("Dates") { Periods(view.period, s.library?.years, s.today) { p -> actions.change(tab) { it.copy(period = p) } } }
-    val genres = remember(s.library) { s.library?.rows(Shelf.GENRES, Filter(), Sort.PLAYS, true, s.today).orEmpty().map { it.entry.name } }
+    val genres = remember(s.library) { s.library?.rows(Shelf.GENRES, Filter(), Order(Sort.PLAYS), s.today).orEmpty().map { it.entry.name } }
     if (tab != Tab.LIBRARY || s.place.shelf != Shelf.GENRES) Panel("Genre") {
         if (genres.isEmpty()) Help("Genres appear here once they have been looked up.")
         var every by rememberSaveable { mutableStateOf(false) }
@@ -176,7 +184,14 @@ fun FilterScreen(tab: Tab, s: Screen, actions: Actions) = Column(Modifier.fillMa
         Chips(listed, view.genre, ::genreName) { g -> actions.change(tab) { it.copy(genre = if (it.genre == g) null else g) } }
         if (!every && genres.size > MOST) TextButton({ every = true }) { Text("Show all ${number(genres.size)}") }
     }
-    MainButton(if (found == null) "Show" else "Show $found", onClick = actions::back)
+    ShowButton(tab, s, actions)
+}
+
+/** Goes back to the list, and says how much is in it. */
+@Composable
+fun ShowButton(tab: Tab, s: Screen, actions: Actions) {
+    val found = if (tab == Tab.LIBRARY) s.shelf?.let { count(it.shelf, it.rows.size) } else s.plays?.let { plays(it.plays.size) }
+    MainButton(listOfNotNull("Show", found).joinToString(" "), onClick = actions::back)
 }
 private const val MOST = 24
 

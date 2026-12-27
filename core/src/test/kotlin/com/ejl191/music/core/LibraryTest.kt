@@ -26,9 +26,9 @@ class LibraryTest {
     private val lib = library()
 
     private fun plays(text: String = "", period: Period = Period.All, genre: String? = null, sort: Sort = Sort.DATE, down: Boolean = true) =
-        lib.plays(Filter(text, period, genre), sort, down, today).map { lib.song(it).name }
+        lib.plays(Filter(text, period, genre), Order(sort, down), today).map { lib.song(it).name }
     private fun rows(shelf: Shelf, text: String = "", period: Period = Period.All, genre: String? = null, sort: Sort = Sort.PLAYS, down: Boolean = sort.down, l: Library = lib) =
-        l.rows(shelf, Filter(text, period, genre), sort, down, today).map { "${it.entry.name} ${it.plays}" }
+        l.rows(shelf, Filter(text, period, genre), Order(sort, down), today).map { "${it.entry.name} ${it.plays}" }
 
     @Test fun `remasters count together and live versions do not`() {
         assertEquals(listOf("\"Heroes\" 3", "Ashes to Ashes 1", "Fleur de saison 1", "\"Heroes\" - Live 1", "Lovesong 1"), rows(Shelf.SONGS))
@@ -50,6 +50,39 @@ class LibraryTest {
         assertEquals("\"Heroes\"", plays(sort = Sort.LENGTH).first())
         assertEquals("Lovesong", plays(sort = Sort.LENGTH, down = false).first())
         for (sort in Sort.forPlays) for (down in listOf(true, false)) assertEquals(7, plays(sort = sort, down = down).size)
+    }
+
+    @Test fun `plays sort by several fields, each deciding where the ones before it tie`() {
+        fun sorted(vararg by: By, filter: Filter = Filter()) = lib.plays(filter, Order(by.toList()), today).map { "${lib.song(it).name} ${lib.total(it)}" }
+        val heroes = "\"Heroes\" 3"
+        assertEquals("The most played song first, then the rest by name", listOf(heroes, heroes, heroes, "Ashes to Ashes 1", "Fleur de saison 1", "\"Heroes\" - Live 1", "Lovesong 1"), sorted(By(Sort.TOTAL), By(Sort.TITLE)))
+        assertEquals(listOf("Lovesong 1", "\"Heroes\" - Live 1", "Fleur de saison 1", "Ashes to Ashes 1", heroes, heroes, heroes), sorted(By(Sort.TOTAL, false), By(Sort.TITLE, true)))
+        assertEquals("The Cure goes under C", listOf("Lovesong 1", heroes, heroes, heroes, "\"Heroes\" - Live 1", "Ashes to Ashes 1", "Fleur de saison 1"), sorted(By(Sort.ARTIST), By(Sort.TOTAL), By(Sort.TITLE, true)))
+        assertEquals("Totals cover all time, whatever the filter", listOf(heroes, heroes, "Fleur de saison 1"), sorted(By(Sort.TOTAL), By(Sort.TITLE), filter = Filter(period = Period.Past(60))).let { it.take(2) + it[3] })
+        // An unknown length comes last both ways, and the next field still sorts those.
+        assertEquals(listOf("Fleur de saison 1", "\"Heroes\" - Live 1"), sorted(By(Sort.LENGTH), By(Sort.TITLE)).takeLast(2))
+        assertEquals(listOf("\"Heroes\" - Live 1", "Fleur de saison 1"), sorted(By(Sort.LENGTH, false), By(Sort.TITLE, true)).takeLast(2))
+    }
+
+    @Test fun `plays on one day tie when another field follows the date`() {
+        val times = listOf("2026-12-26T08:00:00", "2026-12-26T12:00:00", "2026-12-26T23:50:00", "2026-12-27T00:10:00", "2026-12-27T09:00:00")
+        val order = listOf(4, 6, 1, 4, 6) // Lovesong, Ashes to Ashes, "Heroes"
+        val l = Library(artists, songs, albums, Plays(LongArray(5) { it.toLong() }, LongArray(5) { at(times[it]) }, IntArray(5) { order[it] }, IntArray(5) { -1 }, IntArray(5) { -1 }), true, zone)
+        assertEquals(listOf("Ashes to Ashes", "Lovesong", "Ashes to Ashes", "\"Heroes\"", "Lovesong"), l.plays(Filter(), Order(listOf(By(Sort.DATE), By(Sort.TITLE))), today).map { l.song(it).name })
+        assertEquals("Alone, the date still goes by the second", listOf(4, 3, 2, 1, 0), l.plays(Filter(), Order(Sort.DATE), today).toList())
+        assertEquals(listOf(0, 1, 2, 3, 4), l.plays(Filter(), Order(Sort.DATE, false), today).toList())
+        assertEquals("Songs played equally often are not mixed", listOf(4, 1, 3, 0, 2), l.plays(Filter(), Order(Sort.TOTAL), today).toList())
+        assertEquals("Unless the date is asked for", listOf(4, 3, 1, 0, 2), l.plays(Filter(), Order(listOf(By(Sort.TOTAL), By(Sort.DATE))), today).toList())
+        val rows = l.rows(Shelf.SONGS, Filter(), Order(listOf(By(Sort.LAST), By(Sort.NAME, true))), today).map { it.entry.name }
+        assertEquals("Two songs were last played today", listOf("Lovesong", "Ashes to Ashes", "\"Heroes\""), rows)
+    }
+
+    @Test fun `songs, artists and albums sort by several fields`() {
+        fun names(shelf: Shelf, vararg by: By) = lib.rows(shelf, Filter(), Order(by.toList()), today).map { it.entry.name }
+        assertEquals(listOf("Lovesong", "\"Heroes\"", "Ashes to Ashes", "\"Heroes\" - Live", "Fleur de saison"), names(Shelf.SONGS, By(Sort.ARTIST), By(Sort.PLAYS), By(Sort.NAME)))
+        assertEquals(listOf("Fleur de saison", "\"Heroes\" - Live", "Ashes to Ashes", "\"Heroes\"", "Lovesong"), names(Shelf.SONGS, By(Sort.ARTIST, true), By(Sort.PLAYS, false), By(Sort.NAME, true)))
+        assertEquals("The rest have no length", listOf("\"Heroes\" - Live", "Fleur de saison"), names(Shelf.SONGS, By(Sort.LENGTH), By(Sort.ARTIST)).takeLast(2))
+        for (shelf in Shelf.entries) assertEquals(lib.rows(shelf, Filter(), Order(Sort.PLAYS), today).size, names(shelf, *Sort.forShelf(shelf).map { By(it) }.toTypedArray()).size)
     }
 
     @Test fun `search looks at songs, artists and albums`() {
@@ -107,7 +140,7 @@ class LibraryTest {
         assertEquals(3, lib.summary(Period.All, today, lib.songs.first { it.name == "\"Heroes\"" }).plays)
         val none = Library(emptyList(), emptyList(), emptyList(), Plays.NONE, true, zone)
         assertEquals(0, none.summary(Period.All, today).plays)
-        assertTrue(none.rows(Shelf.SONGS, Filter("a"), Sort.PLAYS, true, today).isEmpty())
+        assertTrue(none.rows(Shelf.SONGS, Filter("a"), Order(Sort.PLAYS, true), today).isEmpty())
         assertNull(none.years)
     }
 
@@ -125,11 +158,13 @@ class LibraryTest {
         val times = LongArray(n) { 1_150_000_000L + it * 1_600L }
         fun <T> timed(what: String, limit: Long, work: () -> T): T { val from = System.nanoTime(); return work().also { val ms = (System.nanoTime() - from) / 1_000_000; println("$what: $ms ms"); assertTrue("$what took $ms ms", ms < limit) } }
         val big = timed("Build", 8_000) { Library(manyArtists, manySongs, manyAlbums, Plays(LongArray(n) { it.toLong() }, times, IntArray(n) { 1 + random.nextInt(60_000) }, IntArray(n) { if (it % 5 == 0) -1 else 1 + random.nextInt(15_000) }, IntArray(n) { -1 }), true, zone) }
-        timed("First search", 8_000) { big.plays(Filter("song 12"), Sort.DATE, true, today) }
-        timed("Next search", 2_000) { big.plays(Filter("song 123"), Sort.DATE, true, today) }
-        timed("First sort by artist", 5_000) { big.plays(Filter(), Sort.ARTIST, false, today) }
-        timed("Next sort by artist", 2_000) { assertEquals(n, big.plays(Filter(), Sort.ARTIST, true, today).size) }
-        timed("Songs", 5_000) { big.rows(Shelf.SONGS, Filter("9"), Sort.PLAYS, true, today) }
+        timed("First search", 8_000) { big.plays(Filter("song 12"), Order(Sort.DATE, true), today) }
+        timed("Next search", 2_000) { big.plays(Filter("song 123"), Order(Sort.DATE, true), today) }
+        timed("First sort by artist", 5_000) { big.plays(Filter(), Order(Sort.ARTIST, false), today) }
+        timed("Next sort by artist", 2_000) { assertEquals(n, big.plays(Filter(), Order(Sort.ARTIST, true), today).size) }
+        timed("Sort by four fields", 5_000) { assertEquals(n, big.plays(Filter(), Order(listOf(By(Sort.ARTIST), By(Sort.TOTAL), By(Sort.TITLE), By(Sort.DATE))), today).size) }
+        timed("Songs by three fields", 5_000) { big.rows(Shelf.SONGS, Filter(), Order(listOf(By(Sort.GENRE), By(Sort.PLAYS), By(Sort.NAME))), today) }
+        timed("Songs", 5_000) { big.rows(Shelf.SONGS, Filter("9"), Order(Sort.PLAYS, true), today) }
         timed("Summary", 2_000) { assertEquals(n, big.summary(Period.All, today).plays) }
         timed("One artist", 1_000) { big.within(big.artists[0], Shelf.SONGS) }
     }

@@ -14,15 +14,14 @@ sealed interface Page {
     @Serializable data class Detail(val shelf: Shelf, val key: String) : Page
     /** Dates and genre for the list on [tab]. */
     @Serializable data class Filters(val tab: Tab) : Page
+    /** Fields to sort the list on [tab] by. */
+    @Serializable data class Sorting(val tab: Tab) : Page
     /** Bring plays in from a file, and save them to one. */
     @Serializable data object Files : Page
     /** Note what this phone plays. */
     @Serializable data object Phone : Page
     @Serializable data object Sources : Page
 }
-
-@Serializable
-data class Order(val sort: Sort, val down: Boolean = sort.down)
 
 /** What a list shows and how. */
 @Serializable

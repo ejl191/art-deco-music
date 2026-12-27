@@ -39,7 +39,7 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
 
     // Where the person is
 
-    private val places = MutableStateFlow(handle.get<String>("place")?.let { runCatching { Json.decodeFromString<Place>(it) }.getOrNull() } ?: Place())
+    private val places = MutableStateFlow(handle.get<String>("place")?.let { runCatching { Json.decodeFromString<Place>(it) }.getOrNull() } ?: history.orders().let { Place(order = it.plays, shelfOrders = it.shelves) })
     val place: StateFlow<Place> = places
     private fun go(change: (Place) -> Place) { places.update(change); handle["place"] = Json.encodeToString(places.value) }
 
@@ -47,9 +47,9 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     override fun open(page: Page) { if (page == Page.Phone) checkPhone(); go { it.copy(pages = it.pages + page) } }
     override fun back() = go { it.copy(pages = it.pages.dropLast(1)) }
     override fun change(tab: Tab, change: (View) -> View) = go { if (tab == Tab.LIBRARY) it.copy(library = change(it.library)) else it.copy(plays = change(it.plays)) }
-    override fun order(order: Order) = go { it.copy(order = order) }
+    override fun order(order: Order) { go { it.copy(order = order) }; save { history.keepOrders { it.copy(plays = order) } } }
     override fun shelf(shelf: Shelf) = go { it.copy(shelf = shelf) }
-    override fun orderShelf(shelf: Shelf, order: Order) = go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }
+    override fun orderShelf(shelf: Shelf, order: Order) { go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }; save { history.keepOrders { it.copy(shelves = it.shelves + (shelf to order)) } } }
     override fun browse(shelf: Shelf, period: Period) = go { it.copy(tab = Tab.LIBRARY, pages = emptyList(), shelf = shelf, library = View(period = period, cleared = it.library.cleared + 1), shelfOrders = it.shelfOrders + (shelf to Order(Sort.PLAYS))) }
     override fun trends(period: Period) = go { it.copy(trends = period) }
 
@@ -67,13 +67,13 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     private fun <T> Flow<T>.kept(): StateFlow<T?> = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val playsList: StateFlow<PlaysList?> = combine(loaded, places.map { it.plays to it.order }.distinctUntilChanged(), today, ::Triple)
-        .working { (l, p, t) -> PlaysList(l, p.first, p.second, l.plays(p.first.filter, p.second.sort, p.second.down, t)) }.kept()
+        .working { (l, p, t) -> PlaysList(l, p.first, p.second, l.plays(p.first.filter, p.second, t)) }.kept()
 
     val shelfList: StateFlow<ShelfList?> = combine(loaded, places.map { Triple(it.shelf, it.library, it.order(it.shelf)) }.distinctUntilChanged(), today, ::Triple)
-        .working { (l, p, t) -> ShelfList(l, p.first, p.second, p.third, l.rows(p.first, p.second.filter, p.third.sort, p.third.down, t)) }.kept()
+        .working { (l, p, t) -> ShelfList(l, p.first, p.second, p.third, l.rows(p.first, p.second.filter, p.third, t)) }.kept()
 
     val trends: StateFlow<Trends?> = combine(loaded, places.map { it.trends }.distinctUntilChanged(), today, ::Triple).working { (l, p, t) ->
-        Trends(l, p, l.summary(p, t), Shelf.entries.associateWith { l.rows(it, Filter(period = p), Sort.PLAYS, true, t).take(5) })
+        Trends(l, p, l.summary(p, t), Shelf.entries.associateWith { l.rows(it, Filter(period = p), Order(Sort.PLAYS), t).take(5) })
     }.kept()
 
     val about: StateFlow<About?> = combine(loaded, places.map { it.pages.lastOrNull { p -> p is Page.Detail } as Page.Detail? }.distinctUntilChanged(), today, ::Triple).working { (l, p, t) ->

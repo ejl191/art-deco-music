@@ -9,8 +9,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
-import com.ejl191.music.core.Http
-import com.ejl191.music.core.MusicBrainz
+import com.ejl191.music.core.*
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.*
 import org.junit.Assert.*
@@ -93,6 +92,27 @@ class LaunchTest {
             await("Bring In Your Plays")
             model.read(Uri.fromFile(copy))
             await("Sexy Boy")
+        }
+    }
+
+    @Test fun `the way a list is sorted outlasts the app`() {
+        app.history.read((Fixtures.HEAD + Fixtures.line(now, "Air", "Sexy Boy") + Fixtures.line(now - 900, "The Cure", "Lovesong") + Fixtures.line(now - 1_800, "The Cure", "Lovesong")).byteInputStream(), "a.csv", 1)
+        val order = Order(listOf(By(Sort.TOTAL), By(Sort.ARTIST, true)))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            await("Date played, newest first")
+            lateinit var model: MusicViewModel
+            scenario.onActivity { model = ViewModelProvider(it)[MusicViewModel::class.java] }
+            model.order(order)
+            model.orderShelf(Shelf.ARTISTS, Order(Sort.NAME, true))
+            await("Total plays, then artist")
+            rule.waitUntil(15_000) { app.history.orders() == Orders(order, mapOf(Shelf.ARTISTS to Order(Sort.NAME, true))) }
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("Total plays, then artist")
+            tab(Tab.LIBRARY)
+            await("Plays, most first")
+            rule.onNodeWithText("Artists").performClick()
+            await("Name, Z to A")
         }
     }
 

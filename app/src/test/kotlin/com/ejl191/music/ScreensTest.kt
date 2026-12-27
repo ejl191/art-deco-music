@@ -85,6 +85,49 @@ class ScreensTest {
         assertEquals(View(cleared = 1), screen.place.plays)
     }
 
+    @Test fun `lists can be sorted by several fields`() {
+        show()
+        rule.onNodeWithContentDescription("Sorted by Date played, newest first. Change").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Total plays").assertExists()
+        rule.onNodeWithText("Sort by several fields").performClick()
+        assertEquals(Page.Sorting(Tab.PLAYS), screen.place.pages.single())
+        rule.onNodeWithText("Start over").assertDoesNotExist()
+        rule.onAllNodesWithText("Remove").assertCountEquals(0)
+        fun add(field: String) = rule.onNode(hasText(field) and hasClickAction()).performScrollTo().performClick()
+        add("Artist")
+        add("Total plays")
+        assertEquals(Order(listOf(By(Sort.DATE), By(Sort.ARTIST), By(Sort.TOTAL))), screen.place.order)
+        rule.onNodeWithContentDescription("Remove Date played").performScrollTo().performClick()
+        tap("Z to A")
+        shot("sort-fields")
+        rule.onNodeWithContentDescription("Move Total plays up").performClick()
+        assertEquals(Order(listOf(By(Sort.TOTAL), By(Sort.ARTIST, true))), screen.place.order)
+        rule.onNodeWithContentDescription("Move Artist up").performClick()
+        rule.onNodeWithText("Show ", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Sorted by Artist, Z to A, then total plays, most first. Change").assertExists()
+        rule.onNodeWithText("Artist, then total plays").assertExists()
+        val l = screen.library!!
+        val top = screen.plays!!.plays.map { l.song(it).artist to l.total(it) }
+        val runs = top.map { it.first }.filterIndexed { i, artist -> i == 0 || top[i - 1].first != artist }
+        assertEquals("Each artist stands together", runs.distinct(), runs)
+        assertEquals("Tyler, The Creator" to "Björk", runs.first() to runs.last())
+        assertTrue(top.zipWithNext().all { (a, b) -> a.first != b.first || a.second >= b.second })
+        assertTrue(rule.onAllNodesWithText(plays(top[0].second), substring = true).fetchSemanticsNodes().isNotEmpty())
+        shot("plays-by-fields")
+        // With several fields in use, the button leads back to them.
+        rule.onNodeWithText("Artist, then total plays").performClick()
+        tap("Start over")
+        assertEquals(Order(Sort.DATE), screen.place.order)
+        actions.back()
+
+        tapTab(Tab.LIBRARY)
+        actions.orderShelf(Shelf.SONGS, Order(listOf(By(Sort.GENRE), By(Sort.PLAYS), By(Sort.LAST))))
+        rule.waitForIdle()
+        rule.onNodeWithText("Genre, then plays, then last played").assertExists()
+        shot("library-by-fields")
+    }
+
     @Test fun `the library lists songs, artists, albums and genres`() {
         go { it.copy(tab = Tab.LIBRARY) }
         show(Palette.IVORY)
@@ -220,6 +263,14 @@ class ScreensTest {
     @Test fun `a small phone with large text`() {
         show(Palette.COPPER)
         shot("small-plays")
+        actions.order(Order(listOf(By(Sort.ARTIST), By(Sort.TOTAL), By(Sort.LENGTH))))
+        rule.waitForIdle()
+        shot("small-plays-by-fields")
+        actions.open(Page.Sorting(Tab.PLAYS))
+        rule.waitForIdle()
+        shot("small-sort-fields")
+        actions.back()
+        rule.waitForIdle()
         tapTab(Tab.LIBRARY)
         shot("small-library")
         tapTab(Tab.TRENDS)

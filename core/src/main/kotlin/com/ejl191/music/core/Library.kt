@@ -1,11 +1,13 @@
 package com.ejl191.music.core
 
+import kotlinx.serialization.Serializable
 import java.text.Collator
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.roundToLong
 
 enum class Shelf(val label: String) { SONGS("Songs"), ARTISTS("Artists"), ALBUMS("Albums"), GENRES("Genres") }
 
@@ -13,6 +15,8 @@ enum class Shelf(val label: String) { SONGS("Songs"), ARTISTS("Artists"), ALBUMS
 enum class Sort(val label: String, val down: Boolean, val up: String, val falling: String) {
     PLAYS("Plays", true, "Fewest first", "Most first"),
     DATE("Date played", true, "Oldest first", "Newest first"),
+    /** For one play: how often its song was played, over all time. */
+    TOTAL("Total plays", true, "Fewest first", "Most first"),
     NAME("Name", false, "A to Z", "Z to A"),
     TITLE("Song", false, "A to Z", "Z to A"),
     ARTIST("Artist", false, "A to Z", "Z to A"),
@@ -25,7 +29,7 @@ enum class Sort(val label: String, val down: Boolean, val up: String, val fallin
     SONGS("Number of songs", true, "Fewest first", "Most first");
 
     companion object {
-        val forPlays = listOf(DATE, TITLE, ARTIST, ALBUM, GENRE, LENGTH)
+        val forPlays = listOf(DATE, TOTAL, TITLE, ARTIST, ALBUM, GENRE, LENGTH)
         fun forShelf(shelf: Shelf) = when (shelf) {
             Shelf.SONGS -> listOf(PLAYS, NAME, ARTIST, ALBUM, GENRE, LAST, FIRST, LISTENED, LENGTH)
             Shelf.ARTISTS -> listOf(PLAYS, NAME, GENRE, LAST, FIRST, LISTENED, SONGS)
@@ -33,6 +37,18 @@ enum class Sort(val label: String, val down: Boolean, val up: String, val fallin
             Shelf.GENRES -> listOf(PLAYS, NAME, LAST, FIRST, LISTENED, SONGS)
         }
     }
+}
+
+/** One field to sort by. */
+@Serializable
+data class By(val sort: Sort, val down: Boolean = sort.down)
+
+/** How a list is sorted: by the first field, then, where that ties, by the next. */
+@Serializable
+data class Order(val by: List<By>) {
+    constructor(sort: Sort, down: Boolean = sort.down) : this(listOf(By(sort, down)))
+    init { require(by.isNotEmpty()) }
+    val first get() = by[0]
 }
 
 /** What to show: words to search for, a stretch of time and a genre. */
@@ -161,6 +177,16 @@ class Library(artists: List<Artist>, songs: List<Song>, albums: List<Album>, val
     fun song(play: Int): Entry = songs[songOf[play]]
     fun album(play: Int): Entry? = albumOf[play].let { if (it < 0) null else albums[it] }
     fun time(play: Int): Long = plays.time[play]
+    /** How often the song of a play was played, over all time. */
+    fun total(play: Int): Int = totals[songOf[play]]
+    private val totals by lazy { IntArray(this.songs.size).also { for (s in songOf) it[s]++ } }
+    /** The local day of each play, counted from the first one's. */
+    private val days by lazy {
+        val clock = LocalClock(zone)
+        fun day(p: Int) = Math.floorDiv(clock.local(plays.time[p]), 86_400L)
+        val first = if (plays.size == 0) 0 else day(0)
+        IntArray(plays.size) { (day(it) - first).toInt().coerceAtLeast(0) }
+    }
     /** The first and last year with a play. */
     val years: IntRange? by lazy { if (plays.size == 0) null else day(plays.time[0]).year..day(plays.time[plays.size - 1]).year }
     private fun day(time: Long) = java.time.Instant.ofEpochSecond(time).atZone(zone).toLocalDate()
@@ -209,37 +235,57 @@ class Library(artists: List<Artist>, songs: List<Song>, albums: List<Album>, val
         return BooleanArray(artists.size) { wanted in genresOfArtist[it] }
     }
 
-    /** Positions of the plays that match, in order. Every word must be in the song, artist or album. Plays without a value to sort by come last. */
-    fun plays(filter: Filter, sort: Sort, down: Boolean, today: LocalDate): IntArray {
+    /**
+     * Positions of the plays that match, in order. Every word must be in the song, artist or album. Plays without a value to sort
+     * by come last, and where every field ties the newest comes first. After total plays, songs played equally often are kept apart.
+     */
+    fun plays(filter: Filter, order: Order, today: LocalDate): IntArray {
         val span = span(filter.period, today)
         val genre = inGenre(filter.genre)
         val words = Titles.words(filter.text)
         val inSong = words.map { w -> BooleanArray(songs.size) { w in songText[it] } }
         val inAlbum = words.map { w -> BooleanArray(albums.size) { w in albumText[it] } }
-        val rank: ((Int) -> Int)? = when (sort) {
-            Sort.TITLE -> { p -> byTitle.of[songOf[p]] }
-            Sort.ARTIST -> { p -> byArtist.of[artistOfSong[songOf[p]]] }
-            Sort.ALBUM -> { p -> albumOf[p].let { if (it < 0) MISSING else byAlbum.of[it] } }
-            Sort.GENRE -> { p -> byGenre.of[artistOfSong[songOf[p]]] }
-            Sort.LENGTH -> { p -> length[songOf[p]].let { if (it == 0) MISSING else it } }
-            else -> null
-        }
-        val keys = LongArray(span.count())
+        var found = IntArray(span.count())
         var n = 0
-        for (p in span) {
+        for (p in span.reversed()) {
             val s = songOf[p]
             if (genre != null && !genre[artistOfSong[s]]) continue
             if (words.indices.any { !inSong[it][s] && !(albumOf[p] >= 0 && inAlbum[it][albumOf[p]]) }) continue
-            val r = rank?.invoke(p) ?: 0
-            // Newest first within a tie, whichever way the list runs.
-            keys[n++] = (if (r == MISSING) MISSING else if (down) MISSING - 1 - r else r).toLong() shl 32 or (plays.size - 1 - p).toLong()
+            found[n++] = p
         }
-        java.util.Arrays.sort(keys, 0, n)
-        return IntArray(n) { i -> (plays.size - 1 - (keys[if (rank == null && !down) n - 1 - i else i] and 0xFFFFFFFF)).toInt() }
+        val ranks = order.by.mapIndexed { i, by -> rank(by.sort, more = i < order.by.lastIndex) to by.down }.toMutableList()
+        if (order.by.last().sort == Sort.TOTAL) { ranks += rank(Sort.TITLE, true) to false; ranks += { p: Int -> songOf[p] } to false }
+        // Sorts by the last field first. Each sort keeps the order it finds where its own field ties.
+        val keys = LongArray(n)
+        for ((rank, down) in ranks.reversed()) {
+            for (at in 0 until n) {
+                val r = rank(found[at])
+                keys[at] = (if (r == MISSING) MISSING else if (down) MISSING - 1 - r else r).toLong() shl 32 or at.toLong()
+            }
+            java.util.Arrays.sort(keys)
+            val before = found
+            found = IntArray(n) { before[keys[it].toInt()] }
+        }
+        return found.copyOf(n)
     }
 
+    /**
+     * What each play is sorted by. With [more] fields to follow, values that look the same in the list tie, such as two times on
+     * one day. Otherwise no two plays would ever tie, and the next field would do nothing.
+     */
+    private fun rank(sort: Sort, more: Boolean): (Int) -> Int = when (sort) {
+        Sort.TITLE, Sort.NAME -> { p -> byTitle.of[songOf[p]] }
+        Sort.ARTIST -> { p -> byArtist.of[artistOfSong[songOf[p]]] }
+        Sort.ALBUM -> { p -> albumOf[p].let { if (it < 0) MISSING else byAlbum.of[it] } }
+        Sort.GENRE -> { p -> byGenre.of[artistOfSong[songOf[p]]] }
+        Sort.LENGTH -> { p -> length[songOf[p]].let { if (it == 0) MISSING else if (more) seconds(it).toInt() else it } }
+        Sort.TOTAL, Sort.PLAYS -> { p -> totals[songOf[p]] }
+        else -> if (more) { p -> days[p] } else { p -> p }
+    }
+    private fun seconds(ms: Int) = (ms / 1000.0).roundToLong()
+
     /** One line per song, artist, album or genre. Numbers cover the filter's time and genre. The words only choose which lines to show. */
-    fun rows(shelf: Shelf, filter: Filter, sort: Sort, down: Boolean, today: LocalDate): List<Row> {
+    fun rows(shelf: Shelf, filter: Filter, order: Order, today: LocalDate): List<Row> {
         val words = Titles.words(filter.text)
         val all = tally(shelf, span(filter.period, today), inGenre(filter.genre)).filter { r ->
             // Within one genre, the list of genres still shows only that one.
@@ -247,24 +293,33 @@ class Library(artists: List<Artist>, songs: List<Song>, albums: List<Album>, val
             words.isEmpty() || lineText.getValue(shelf).value[r.entry.index].let { text -> words.all { it in text } }
         }
         val names = when (shelf) { Shelf.SONGS -> byTitle; Shelf.ARTISTS -> byArtist; Shelf.ALBUMS -> byAlbum; Shelf.GENRES -> rank(genres) { it.name } }
-        val albumNames = if (sort == Sort.ALBUM) rank(songs) { it.album } else null
-        fun value(r: Row): Long = when (sort) {
-            Sort.PLAYS -> r.plays.toLong()
-            Sort.LAST, Sort.DATE -> r.last
-            Sort.FIRST -> r.first
-            Sort.LISTENED -> if (r.listenedMs == 0L) MISSING.toLong() else r.listenedMs
-            Sort.LENGTH -> if (r.entry.lengthMs == 0) MISSING.toLong() else r.entry.lengthMs.toLong()
+        val albumNames = if (order.by.any { it.sort == Sort.ALBUM }) rank(songs) { it.album } else null
+        val missing = MISSING.toLong()
+        /** As for plays, values that look the same tie when there are [more] fields to follow. */
+        fun value(r: Row, sort: Sort, more: Boolean): Long = when (sort) {
+            Sort.PLAYS, Sort.TOTAL -> r.plays.toLong()
+            Sort.LAST, Sort.DATE -> if (more) day(r.last).toEpochDay() else r.last
+            Sort.FIRST -> if (more) day(r.first).toEpochDay() else r.first
+            // The list shows minutes, and from ten hours on only hours.
+            Sort.LISTENED -> if (r.listenedMs == 0L) missing else if (!more) r.listenedMs else (r.listenedMs / 60_000.0).roundToLong().let { if (it < 600) it else (it / 60.0).roundToLong() * 60 }
+            Sort.LENGTH -> if (r.entry.lengthMs == 0) missing else if (more) seconds(r.entry.lengthMs) else r.entry.lengthMs.toLong()
             Sort.SONGS -> r.songs.toLong()
             Sort.NAME, Sort.TITLE -> names.of[r.entry.index].toLong()
             Sort.ARTIST -> byArtist.of[r.entry.artistIndex.takeIf { it >= 0 } ?: r.entry.index].toLong()
             Sort.ALBUM -> albumNames?.of?.get(r.entry.index)?.toLong() ?: 0
             Sort.GENRE -> byGenre.of[r.entry.artistIndex.takeIf { it >= 0 } ?: r.entry.index].toLong()
         }
-        val missing = MISSING.toLong()
-        class Keyed(val row: Row, val value: Long)
-        val byValue = if (down) compareByDescending<Keyed> { it.value } else compareBy { it.value }
-        return all.map { Keyed(it, value(it)) }
-            .sortedWith(compareBy<Keyed> { it.value == missing }.then(byValue).thenByDescending { it.row.plays }.thenBy { names.of[it.row.entry.index] })
+        class Keyed(val row: Row, val values: LongArray)
+        val byFields = Comparator<Keyed> { a, b ->
+            for ((i, by) in order.by.withIndex()) {
+                val x = a.values[i]
+                val y = b.values[i]
+                if (x != y) return@Comparator if (x == missing) 1 else if (y == missing) -1 else if (by.down) y.compareTo(x) else x.compareTo(y)
+            }
+            0
+        }
+        return all.map { r -> Keyed(r, LongArray(order.by.size) { value(r, order.by[it].sort, it < order.by.lastIndex) }) }
+            .sortedWith(byFields.thenByDescending { it.row.plays }.thenBy { names.of[it.row.entry.index] })
             .map { it.row }
     }
 

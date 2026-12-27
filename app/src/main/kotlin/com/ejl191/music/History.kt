@@ -33,6 +33,10 @@ data class Settings(
     fun counts(app: String) = apps[app] ?: (app in Ear.PLAYERS)
 }
 
+/** How the person last sorted each list. */
+@Serializable
+data class Orders(val plays: Order = Order(Sort.DATE), val shelves: Map<Shelf, Order> = emptyMap())
+
 /** A file that was read in. [plays] is how many it added. */
 data class Upload(val id: Int, val name: String, val time: Long, val plays: Int)
 /** What reading a file came to. [known] plays were already in the library. */
@@ -57,6 +61,9 @@ class History(context: Context) {
     fun changed() { revision.value++ }
 
     fun update(change: (Settings) -> Settings) = saving { change(state.value).let { keep("settings", it); state.value = it } }
+
+    fun orders(): Orders = setting<Orders>("orders") ?: Orders()
+    fun keepOrders(change: (Orders) -> Orders) = saving { keep("orders", change(orders())) }
 
     // Everything at once
 

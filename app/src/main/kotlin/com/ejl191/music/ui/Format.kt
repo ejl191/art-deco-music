@@ -4,6 +4,8 @@ import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.ejl191.music.core.By
+import com.ejl191.music.core.Order
 import com.ejl191.music.core.Row
 import com.ejl191.music.core.Shelf
 import com.ejl191.music.core.Sort
@@ -83,6 +85,21 @@ fun Row.figure(sort: Sort, clock: Clock): String = when (sort) {
     Sort.SONGS -> if (songs == 1) "1 song" else "${number(songs)} songs"
     else -> plays(plays)
 }
+
+private val FIGURES = setOf(Sort.PLAYS, Sort.LAST, Sort.FIRST, Sort.LISTENED, Sort.LENGTH, Sort.SONGS)
+/** Everything at the right of a line: what the list is sorted by that the line does not show already, and always the plays. */
+fun Row.figures(order: Order, clock: Clock): List<String> {
+    val asked = order.by.map { it.sort }
+    val numbers = (asked.filter { it in FIGURES } + Sort.PLAYS).distinct().map { figure(it, clock) }
+    val genre = if (Sort.GENRE in asked && (entry.shelf == Shelf.SONGS || entry.shelf == Shelf.ALBUMS)) entry.genres.firstOrNull()?.let(::genreName) ?: "No genre" else null
+    return (listOf(numbers.first(), genre) + numbers.drop(1)).filterNotNull().take(3)
+}
+
+private fun By.direction() = if (down) sort.falling else sort.up
+/** Such as "A to Z" or "newest first", to stand in the middle of a sentence. */
+private fun midway(words: String) = if (words[1] == ' ') words else words.replaceFirstChar(Char::lowercase)
+/** Such as "Artist, A to Z" or "Artist, then total plays". [full] gives every direction. */
+fun Order.words(full: Boolean = by.size == 1): String = by.withIndex().joinToString(", then ") { (i, b) -> (if (i == 0) b.sort.label else midway(b.sort.label)) + if (full) ", ${midway(b.direction())}" else "" }
 
 /** The smaller words under a name. */
 fun Row.detail(): String? = when (entry.shelf) {

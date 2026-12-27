@@ -6,7 +6,7 @@ Every song you have played, in one list you can search, sort and filter. An art 
 
 | Tab | Contents |
 | --- | --- |
-| Plays | Every single play. Search it, sort it by date, song, artist, album, genre or length, and filter it by dates and genre |
+| Plays | Every single play. Search it, sort it by date, total plays, song, artist, album, genre or length, and filter it by dates and genre |
 | Library | The same plays added up by song, artist, album or genre. Sort by plays, name, first or last played, listening time, length or number of songs |
 | Trends | Plays over time, top artists, songs, albums and genres, busiest hours and weekdays, for any stretch of time |
 | Settings | Your files, phone listening, counting, the Listen button, lookups, colors |
@@ -16,6 +16,13 @@ Tap anything for its own page: its plays over time, when you first and last hear
 ### Searching
 
 Every word has to match somewhere in the song, artist or album, in any order. Accents, capitals and punctuation do not matter, so `beyonce` finds Beyoncé and `acdc` finds AC/DC. Put quotes around words that belong together, such as `"dark side"`.
+
+### Sorting by several fields
+
+Tap the line that says how a list is sorted, then Sort by several fields. Add as many as you like, choose a direction for each, and move them up or down. Each field decides the order where the ones before it are the same, for example artist, then total plays, then date played. Each list remembers its own order.
+
+- Total plays is how often you have played that song over all time, even while a filter is on. In the Library, plays are counted within the filter. When it is the last field, the plays of each song stay together.
+- When another field follows a date, plays on the same day count as the same. Likewise lengths go by the second and listening time by the minute, or by the hour from ten hours on.
 
 ## Where plays come from
 
