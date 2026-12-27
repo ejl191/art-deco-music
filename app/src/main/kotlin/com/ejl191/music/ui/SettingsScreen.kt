@@ -116,7 +116,7 @@ fun PhoneScreen(s: Screen, actions: Actions) = PageOf {
             Steps("Tap Allow access once, so that Android shows its warning, and close it.", "Open app info below, tap the three dots at the top right, and choose Allow restricted settings.", "Come back and tap Allow access again.")
             TextButton(actions::openAppInfo) { Text("Open app info") }
         }
-        Help("Deco Music looks only at the song, artist, album and length that a player shows. It does not read your notifications, and nothing it hears leaves the phone, except names it looks up at MusicBrainz.", Modifier.padding(top = 10.dp))
+        Help("Deco Music looks only at the song, artist, album and length that a player shows. It does not read your notifications, and nothing it hears leaves the phone, except names it looks up at MusicBrainz and ListenBrainz.", Modifier.padding(top = 10.dp))
     }
     Panel("Apps That Count") {
         val (known, others) = p.apps.partition { it.known }
@@ -145,6 +145,10 @@ fun SourcesScreen(actions: Actions) = PageOf {
         Text("From MusicBrainz, a free database kept by volunteers. Genres are the ones people have voted for on each artist, shared under the Creative Commons Attribution-NonCommercial-ShareAlike 3.0 license. Lengths are those that most releases of a song share, and are in the public domain.", style = MaterialTheme.typography.bodyMedium)
         TextButton({ actions.web("https://musicbrainz.org/") }) { Text("musicbrainz.org") }
     }
+    Panel("Similar Artists") {
+        Text("From ListenBrainz, a free service by the makers of MusicBrainz where people share what they play. The app sorts its answer so that artists everyone plays do not crowd out the closer ones. It is asked only when you explore similar artists, and is told only which artist that is. Its data is in the public domain.", style = MaterialTheme.typography.bodyMedium)
+        TextButton({ actions.web("https://listenbrainz.org/") }) { Text("listenbrainz.org") }
+    }
     Panel("Fonts") { Text("Limelight, Poiret One and Josefin Sans, under the SIL Open Font License.", style = MaterialTheme.typography.bodyMedium) }
-    Help("Deco Music is not affiliated with last.fm, Spotify, YouTube or MusicBrainz.")
+    Help("Deco Music is not affiliated with last.fm, Spotify, YouTube, MusicBrainz or ListenBrainz.")
 }

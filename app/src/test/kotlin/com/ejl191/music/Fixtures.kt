@@ -51,12 +51,19 @@ object Fixtures {
     }
     val library: Library by lazy { loaded.run { Library(artists, songs, albums, plays, true) } }
 
+    private val similar = listOf(
+        Similar("1", "Better Oblivion Community Center"), Similar("2", "Soccer Mommy"), Similar("3", "Lucy Dacus"), Similar("4", "Big Thief", "US indie rock band"), Similar("5", "Radiohead"), Similar("6", "Bjork"),
+        Similar("7", "Japanese Breakfast", "US musician Michelle Zauner"), Similar("8", "Mitski"), Similar("9", "Angel Olsen"), Similar("10", "Sigur Rós"), Similar("11", "Alvvays"), Similar("12", "Weyes Blood"), Similar("13", "Snail Mail"), Similar("14", "Julien Baker"),
+    )
+
     /** Works out what each screen shows, as the view model does. */
     fun screen(place: Place, base: Screen = Screen(Settings(), place, today), l: Library = library): Screen {
         val detail = place.pages.lastOrNull { it is Page.Detail } as Page.Detail?
         val entry = detail?.let { l.find(it.shelf, it.key) }
         fun list(tab: Tab) = place.shelf(tab)!!.let { ShelfList(l, it, place.view(tab), place.order(it), l.rows(it, place.view(tab).filter, place.order(it), today)) }
+        val near = place.pages.lastOrNull { it is Page.Similar } as Page.Similar?
         return base.copy(
+            alike = near?.let { Alike(it, Explorer.match(similar.filter { a -> a.name != it.name }, l, emptyMap(), today)) },
             place = place, today = today, library = l, plays = PlaysList(l, place.plays, place.order, l.plays(place.plays.filter, place.order, today)),
             artists = list(Tab.ARTISTS), shelf = list(Tab.LIBRARY),
             trends = Trends(l, place.trends, l.summary(place.trends, today), Shelf.entries.associateWith { l.rows(it, Filter(period = place.trends), Order(Sort.PLAYS), today).take(5) }),

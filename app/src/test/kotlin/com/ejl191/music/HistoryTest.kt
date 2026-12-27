@@ -90,15 +90,23 @@ class HistoryTest {
         read(*file, Fixtures.line(t + 50, "The Cure", "Lovesong"))
         val (cure) = history.artistsToLookUp(10).map { it.first }.filter { it.mbid != null }
         assertEquals("cure", cure.mbid)
-        history.learnedGenres(listOf(cure), emptyMap())
+        history.learnedArtists(listOf(cure), emptyMap())
         val again = history.artistsToLookUp(10).first { it.first.id == cure.id }
         assertNull(again.first.mbid)
         assertFalse(again.second)
-        history.learnedGenres(listOf(again.first), emptyMap())
+        history.learnedArtists(listOf(again.first), emptyMap())
         assertTrue("Now it is asked about alone", history.artistsToLookUp(10).first { it.first.id == cure.id }.second)
-        history.learnedGenres(listOf(again.first), mapOf(cure.id to listOf("post-punk", "new wave")))
+        history.learnedArtists(listOf(again.first), mapOf(cure.id to MusicBrainz.Found(listOf("post-punk", "new wave"), "new")))
         assertEquals(listOf("Air"), history.artistsToLookUp(10).map { it.first.artist })
         assertEquals(listOf("post-punk", "new wave"), history.load().artists.first { it.name == "The Cure" }.genres)
+        assertEquals("new", history.artistId("the cure"))
+
+        assertNull(history.similar("new"))
+        val found = KeptSimilar(7, listOf(Similar("x", "Somebody"), Similar("other", "THE CURE")))
+        repeat(203) { history.keepSimilar("artist $it", found) }
+        assertNull("Only the newest answers are kept", history.similar("artist 2"))
+        assertEquals(found, history.similar("artist 3"))
+        assertEquals("A known ID stays", "new", history.artistId("The Cure"))
 
         val love = history.songsToLookUp(10).map { it.first }.first { it.mbid == "love" }
         history.learnedLengths(listOf(love), mapOf(love.id to 208_000))

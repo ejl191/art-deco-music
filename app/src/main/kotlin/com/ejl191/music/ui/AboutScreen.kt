@@ -29,7 +29,8 @@ fun AboutScreen(a: About, s: Screen, actions: Actions) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         fun part(content: @Composable () -> Unit) = item { Box(Modifier.padding(bottom = 16.dp)) { content() } }
         part { PageTitle(a.row.name(), entry.artist, actions::back) }
-        if (song) part { MainButton("Listen on ${s.settings.listenIn.label.replaceFirstChar { if (it == 'T') 't' else it }}") { actions.listen(entry.name, entry.artist.orEmpty()) } }
+        if (song) part { ListenButton(entry.name, entry.artist.orEmpty(), s, actions) }
+        if (entry.shelf == Shelf.ARTISTS) part { MainButton("Explore similar artists") { actions.open(Page.Similar(entry.name)) } }
         part {
             Panel("At a Glance") {
                 Facts(
@@ -74,6 +75,11 @@ fun AboutScreen(a: About, s: Screen, actions: Actions) {
         }
     }
 }
+
+/** Opens a song, or an artist when [title] is empty, in the player chosen in Settings. */
+@Composable
+fun ListenButton(title: String, artist: String, s: Screen, actions: Actions) =
+    MainButton("Listen on ${s.settings.listenIn.label.replaceFirstChar { if (it == 'T') 't' else it }}") { actions.listen(title, artist) }
 
 /** The most played songs, albums or artists that belong here, and the rest on request. */
 @Composable

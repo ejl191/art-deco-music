@@ -12,6 +12,8 @@ enum class Tab(val label: String) { PLAYS("Plays"), ARTISTS("Artists"), LIBRARY(
 sealed interface Page {
     /** A song, artist, album or genre. */
     @Serializable data class Detail(val shelf: Shelf, val key: String) : Page
+    /** Artists similar to one. [mbid] is MusicBrainz's ID, given only when the artist is not in the library, and [about] a few words on them. */
+    @Serializable data class Similar(val name: String, val mbid: String? = null, val about: String = "") : Page
     /** Dates and genre for the list on [tab]. */
     @Serializable data class Filters(val tab: Tab) : Page
     /** Fields to sort the list on [tab] by. */
@@ -66,7 +68,12 @@ interface Actions {
     /** Opens the list of [shelf] for a stretch of time. */
     fun browse(shelf: Shelf, period: Period) {}
     fun trends(period: Period) {}
+    /** Leaves artists the person has already played out of similar ones. */
+    fun newOnly(on: Boolean) {}
+    /** Asks for similar artists again after a problem. */
+    fun lookAgain() {}
     fun remove(play: Long, title: String) {}
+    /** Plays a song, or whatever the player suggests by [artist] when [title] is empty. */
     fun listen(title: String, artist: String) {}
     fun chooseFile() {}
     fun saveCopy() {}

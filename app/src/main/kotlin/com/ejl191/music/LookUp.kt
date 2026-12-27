@@ -44,7 +44,7 @@ class LookUp(context: Context, params: WorkerParameters) : CoroutineWorker(conte
 
         /** Asks one question and saves the answer. False when nothing is left to ask. */
         internal suspend fun step(history: History, brainz: MusicBrainz): Boolean {
-            next(history.artistsToLookUp(400), MusicBrainz.ARTISTS, MusicBrainz.NAMES)?.let { history.learnedGenres(it, orNothing(it, emptyList()) { brainz.genres(it) }); return true }
+            next(history.artistsToLookUp(400), MusicBrainz.ARTISTS, MusicBrainz.NAMES)?.let { history.learnedArtists(it, orNothing(it, MusicBrainz.Found(emptyList(), null)) { brainz.artists(it) }); return true }
             next(history.songsToLookUp(400), MusicBrainz.RECORDINGS, MusicBrainz.TITLES)?.let { history.learnedLengths(it, orNothing(it, 0) { brainz.lengths(it) }); return true }
             return false
         }

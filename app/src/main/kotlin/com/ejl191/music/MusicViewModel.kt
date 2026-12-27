@@ -23,6 +23,8 @@ data class Place(
     val plays: View = View(), val artists: View = View(), val library: View = View(), val order: Order = Order(Sort.DATE),
     /** What the Library shows. Artists have their own tab. */
     val shelf: Shelf = Shelf.SONGS, val shelfOrders: Map<Shelf, Order> = emptyMap(), val trends: Period = Period.Past(30),
+    /** Similar artists leave out the ones already played. */
+    val newOnly: Boolean = false,
 ) {
     fun view(tab: Tab) = when (tab) { Tab.ARTISTS -> artists; Tab.LIBRARY -> library; else -> plays }
     /** What the list on [tab] adds plays up by, or null where it shows every play. */
@@ -61,6 +63,7 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     override fun orderShelf(shelf: Shelf, order: Order) { go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }; save { history.keepOrders { it.copy(shelves = it.shelves + (shelf to order)) } } }
     override fun browse(shelf: Shelf, period: Period) = go { it.browse(shelf, period) }
     override fun trends(period: Period) = go { it.copy(trends = period) }
+    override fun newOnly(on: Boolean) = go { it.copy(newOnly = on) }
 
     /** The real date, so that an app left open moves on at midnight. */
     val today = MutableStateFlow(LocalDate.now())
@@ -72,7 +75,7 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val loaded = library.filterNotNull()
 
-    private fun <T, R> Flow<T>.working(work: (T) -> R): Flow<R> = mapLatest { withContext(Dispatchers.Default) { work(it) } }
+    private fun <T, R> Flow<T>.working(work: suspend (T) -> R): Flow<R> = mapLatest { withContext(Dispatchers.Default) { work(it) } }
     private fun <T> Flow<T>.kept(): StateFlow<T?> = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val playsList: StateFlow<PlaysList?> = combine(loaded, places.map { it.plays to it.order }.distinctUntilChanged(), today, ::Triple)
@@ -95,6 +98,24 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
             if (entry.shelf == Shelf.ARTISTS || entry.shelf == Shelf.SONGS) l.within(entry, Shelf.ALBUMS) else emptyList(),
             if (entry.shelf == Shelf.GENRES) l.within(entry, Shelf.ARTISTS) else emptyList(), l.playsOf(entry),
         )
+    }.kept()
+
+    // Similar artists
+
+    private val explorer = Explorer(music)
+    private val asks = MutableStateFlow(0)
+    override fun lookAgain() { asks.value++ }
+
+    private class Answer(val page: Page.Similar, val artists: List<Similar>? = null, val problem: String? = null)
+    private val answers: Flow<Answer?> = combine(places.map { it.pages.lastOrNull { p -> p is Page.Similar } as Page.Similar? }.distinctUntilChanged(), asks) { p, _ -> p }.transformLatest { p ->
+        if (p == null) { emit(null); return@transformLatest }
+        val now = System.currentTimeMillis()
+        val known = withContext(io) { explorer.known(p, now) }
+        if (known == null) emit(Answer(p))
+        emit(if (known != null) Answer(p, known) else try { Answer(p, withContext(io) { explorer.find(p, now) }) } catch (e: IOException) { Answer(p, problem = Explorer.explain(e)) })
+    }
+    val alike: StateFlow<Alike?> = combine(loaded, answers, today, ::Triple).working { (l, a, t) ->
+        a?.let { Alike(it.page, it.artists?.let { found -> Explorer.match(found, l, withContext(io) { history.artistNames() }, t) }, it.problem) }
     }.kept()
 
     val data: StateFlow<DataState> = history.changes.mapLatest { withContext(io) { DataState(history.count(), history.uploads(), history.toLookUp()) } }

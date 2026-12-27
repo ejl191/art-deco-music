@@ -18,6 +18,12 @@ Tap anything for its own page: its plays over time, when you first and last hear
 
 Every word has to match somewhere in the song, artist or album, in any order. Accents, capitals and punctuation do not matter, so `beyonce` finds Beyoncé and `acdc` finds AC/DC. Put quotes around words that belong together, such as `"dark side"`.
 
+### Exploring similar artists
+
+Open an artist and tap Explore similar artists. The list shows who you already play, with your plays, and who is new to you. Choose New to you to see only those. Tap a new artist to listen to them or to see who is similar to them, and so on for as long as you like.
+
+The list comes from [ListenBrainz](https://listenbrainz.org/), a free service by the makers of MusicBrainz, which counts how often its listeners play two artists in one sitting. That alone would put the most famous artists first everywhere, so the app weighs it against how many people play each artist. Answers are kept for a month and work without a connection. Artists that few people play may have none.
+
 ### Sorting by several fields
 
 Tap the line that says how a list is sorted, then Sort by several fields. Add as many as you like, choose a direction for each, and move them up or down. Each field decides the order where the ones before it are the same, for example artist, then total plays, then date played. Each list remembers its own order.
@@ -65,7 +71,7 @@ Long-press the home screen, choose Widgets, then Deco Music. It shows your recen
 
 ## Privacy
 
-Your plays stay on the phone, apart from the backup Android makes to your Google account if you have that turned on. The app does not read your notifications. Artist names and song titles are sent to MusicBrainz to look up genres and lengths, without any date or anything about you, and you can turn that off.
+Your plays stay on the phone, apart from the backup Android makes to your Google account if you have that turned on. The app does not read your notifications. Artist names and song titles are sent to MusicBrainz to look up genres and lengths, without any date or anything about you, and you can turn that off. When you explore similar artists, the ID of that one artist is sent to ListenBrainz, or its name to MusicBrainz if the ID is not known yet. ListenBrainz hears nothing before you ask.
 
 Plays noted by the phone exist nowhere else. Use Settings, Upload a CSV file, Save a copy now and then. The copy can be uploaded on a new phone.
 
@@ -76,11 +82,11 @@ Needs JDK 17 or later and the Android SDK (platform 36).
     ./gradlew :app:assembleRelease                      # app/build/outputs/apk/release
     ./gradlew :core:test :app:testDebugUnitTest         # screenshots in app/build/shots
 
-Set `LIVE=1` to also run the tests that call MusicBrainz.
+Set `LIVE=1` to also run the tests that call MusicBrainz and ListenBrainz.
 
-`core` is plain Kotlin: files, titles, sorting, counting, the listening rule and MusicBrainz. `app` is the Android UI, storage, the phone listener and the widget.
+`core` is plain Kotlin: files, titles, sorting, counting, the listening rule, MusicBrainz and ListenBrainz. `app` is the Android UI, storage, the phone listener and the widget.
 
-`core/src/main/resources/genres.txt` is the list of genres MusicBrainz recognizes, from `https://musicbrainz.org/ws/2/genre/all?fmt=txt`. MusicBrainz's core data, such as names and lengths, is in the public domain. Its tags, which the genres of an artist come from, are shared under CC BY-NC-SA 3.0, so this app has to stay non-commercial.
+`core/src/main/resources/genres.txt` is the list of genres MusicBrainz recognizes, from `https://musicbrainz.org/ws/2/genre/all?fmt=txt`. MusicBrainz's core data, such as names and lengths, is in the public domain. Its tags, which the genres of an artist come from, are shared under CC BY-NC-SA 3.0, so this app has to stay non-commercial. ListenBrainz's data is in the public domain.
 
 ### Automatic versions
 

@@ -52,6 +52,7 @@ class LookUpTest {
         assertEquals(mapOf("Air" to listOf("electronic"), "The Cure" to listOf("post-punk"), "!!!" to emptyList()), all.artists.associate { it.name to it.genres })
         assertEquals(mapOf("Lovesong" to 208_000, "Sexy Boy" to 0, "Heart of Hearts" to 0), all.songs.associate { it.title to it.lengthMs })
         assertTrue("Asked ${asked.size} questions", asked.size < 10)
+        assertEquals("IDs are kept for later", mapOf("air" to "Air", "x" to "The Cure"), app.history.artistNames())
         asked.clear()
         assertEquals(ListenableWorker.Result.success(), run())
         assertTrue("Nothing is asked twice", asked.isEmpty())

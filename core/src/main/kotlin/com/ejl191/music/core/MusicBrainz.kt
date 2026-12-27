@@ -1,35 +1,32 @@
 package com.ejl191.music.core
 
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonElement
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import kotlin.math.abs
 
 /** Genres and song lengths from MusicBrainz, a free music database. It allows one request a second, so many are asked for at once. */
-class MusicBrainz(private val http: Http, private val base: HttpUrl = "https://musicbrainz.org/ws/2/".toHttpUrl(), private val pause: Long = 1_100) {
+class MusicBrainz(private val http: Http, private val base: HttpUrl = "https://musicbrainz.org/ws/2/".toHttpUrl(), pause: Long = 1_100) {
     /** Something to look up. [id] is the app's own number for it, and [mbid] MusicBrainz's. */
     data class Wanted(val id: Int, val artist: String, val title: String = "", val mbid: String? = null)
+    /** What MusicBrainz has on an artist. [mbid] is null when it has nothing. */
+    data class Found(val genres: List<String>, val mbid: String?)
 
-    private var last = 0L
+    private val pace = Pace(pause)
     private suspend fun search(what: String, query: String): JsonElement {
-        delay((last + pause - System.nanoTime() / 1_000_000).coerceIn(0, pause))
-        try {
-            return http.json(base.newBuilder().addPathSegment(what).addQueryParameter("query", query).addQueryParameter("limit", "100").addQueryParameter("fmt", "json").build())
-        } finally {
-            last = System.nanoTime() / 1_000_000
-        }
+        pace.turn()
+        return http.json(base.newBuilder().addPathSegment(what).addQueryParameter("query", query).addQueryParameter("limit", "100").addQueryParameter("fmt", "json").build())
     }
 
     /**
-     * Genres for up to [ARTISTS] artists with an MBID, or [NAMES] without. An empty list means MusicBrainz has none.
+     * Genres and IDs for up to [ARTISTS] artists with an MBID, or [NAMES] without. An empty list means MusicBrainz has none.
      * An artist missing from the answer should be asked for again, by name or alone.
      */
-    suspend fun genres(artists: List<Wanted>): Map<Int, List<String>> {
+    suspend fun artists(artists: List<Wanted>): Map<Int, Found> {
         if (artists.isEmpty()) return emptyMap()
         if (artists.all { it.mbid != null }) {
             val found = search("artist", "arid:(${artists.joinToString(" OR ") { it.mbid!! }})")["artists"].list().associateBy { it["id"].text() }
-            return artists.mapNotNull { a -> found[a.mbid]?.let { a.id to genresOf(it) } }.toMap()
+            return artists.mapNotNull { a -> found[a.mbid]?.let { a.id to Found(genresOf(it), a.mbid) } }.toMap()
         }
         val answer = search("artist", artists.joinToString(" OR ") { "artist:${quote(it.artist)}" })
         val found = answer["artists"].list()
@@ -39,14 +36,14 @@ class MusicBrainz(private val http: Http, private val base: HttpUrl = "https://m
             val best = found.filter { f -> Titles.fold(f["name"].text().orEmpty()) == name || f["aliases"].list().any { Titles.fold(it["name"].text().orEmpty()) == name } }
                 .maxByOrNull { f -> f["tags"].list().sumOf { it["count"].int() ?: 0 } }
             when {
-                best != null -> a.id to genresOf(best)
-                artists.size == 1 || (answer["count"].int() ?: 0) <= found.size -> a.id to emptyList()
+                best != null -> a.id to Found(genresOf(best), best["id"].text())
+                artists.size == 1 || (answer["count"].int() ?: 0) <= found.size -> a.id to Found(emptyList(), null)
                 else -> null // More matched than were sent, so this one may have been left out.
             }
         }.toMap()
     }
 
-    /** Lengths in milliseconds for up to [RECORDINGS] songs with an MBID, or [TITLES] without. 0 means nobody knows. Missing ones as for [genres]. */
+    /** Lengths in milliseconds for up to [RECORDINGS] songs with an MBID, or [TITLES] without. 0 means nobody knows. Missing ones as for [artists]. */
     suspend fun lengths(songs: List<Wanted>): Map<Int, Int> {
         if (songs.isEmpty()) return emptyMap()
         if (songs.all { it.mbid != null }) {

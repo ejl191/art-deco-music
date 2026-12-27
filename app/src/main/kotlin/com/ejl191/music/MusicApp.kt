@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.work.Configuration
 import com.ejl191.music.core.Http
+import com.ejl191.music.core.ListenBrainz
 import com.ejl191.music.core.MusicBrainz
 import com.ejl191.music.core.Sound
 import com.ejl191.music.core.UnreadableFile
@@ -26,7 +27,8 @@ data class Playing(val sound: Sound, val counted: Boolean, val countsAt: Long? =
 class MusicApp : Application(), Configuration.Provider {
     override val workManagerConfiguration = Configuration.Builder().build()
     val history by lazy { History(this) }
-    internal var brainz = MusicBrainz(Http()) // Tests point this at a local server.
+    internal var brainz = MusicBrainz(Http()) // Tests point these at a local server.
+    internal var listens = ListenBrainz(Http(retryDelays = listOf(2_000, 4_000)))
 
     /** Work that should finish even if the screen that asked for it closes. One thing at a time, in order. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))

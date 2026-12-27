@@ -189,7 +189,7 @@ class History(context: Context) {
     /** Takes one play out. It stays in the table, marked, so that uploading a newer file does not bring it back. */
     fun setGone(play: Long, gone: Boolean) { saving { db.execSQL("UPDATE play SET gone = ${if (gone) 1 else 0} WHERE id = $play") }; changed() }
 
-    fun removeEverything() { saving { listOf("play", "upload", "song", "album", "artist").forEach { db.delete(it, null, null) } }; changed() }
+    fun removeEverything() { saving { listOf("play", "upload", "song", "album", "artist").forEach { db.delete(it, null, null) }; db.delete("setting", "name LIKE 'similar %'", null) }; changed() }
 
     /** Apps heard playing something, whether or not they count. */
     fun heardApps(): Set<String> = setting<Set<String>>("heard").orEmpty()
@@ -205,8 +205,8 @@ class History(context: Context) {
         "SELECT s.id, a.name, s.title, s.mbid, s.looked FROM song s JOIN artist a ON a.id = s.artist JOIN play p ON p.song = s.id WHERE s.length = 0 AND s.looked < 2 AND p.gone = 0 GROUP BY s.id ORDER BY COUNT(*) DESC LIMIT $limit",
     ) { MusicBrainz.Wanted(it.getInt(0), it.getString(1), it.getString(2), it.getString(3)) to (it.getInt(4) == 1) }
 
-    fun learnedGenres(asked: List<MusicBrainz.Wanted>, found: Map<Int, List<String>>) = saving {
-        for (a in asked) found[a.id]?.let { db.execSQL("UPDATE artist SET genres = ?, looked = 2 WHERE id = ${a.id}", arrayOf<Any>(it.joinToString("\n"))) } ?: missed("artist", a)
+    fun learnedArtists(asked: List<MusicBrainz.Wanted>, found: Map<Int, MusicBrainz.Found>) = saving {
+        for (a in asked) found[a.id]?.let { db.execSQL("UPDATE artist SET genres = ?, mbid = ?, looked = 2 WHERE id = ${a.id}", arrayOf<Any?>(it.genres.joinToString("\n"), it.mbid)) } ?: missed("artist", a)
     }
 
     fun learnedLengths(asked: List<MusicBrainz.Wanted>, found: Map<Int, Int>) = saving {
@@ -227,6 +227,22 @@ class History(context: Context) {
     fun toLookUp(): ToLookUp {
         fun n(sql: String) = number("SELECT COUNT(*) FROM $sql")
         return ToLookUp(n("artist WHERE looked < 2"), n("artist"), n("song WHERE length = 0 AND looked < 2"), n("song"))
+    }
+
+    // Similar artists
+
+    /** MusicBrainz's ID for an artist, if it is known. */
+    fun artistId(name: String): String? = first("SELECT mbid FROM artist WHERE name = ? COLLATE NOCASE AND mbid IS NOT NULL", name) { it.getString(0) }
+    fun learnedId(name: String, mbid: String) = saving { db.execSQL("UPDATE artist SET mbid = ? WHERE name = ? COLLATE NOCASE", arrayOf<Any>(mbid, name)) }
+    /** Names in the library by MusicBrainz's ID, which finds artists that go by another name here. */
+    fun artistNames(): Map<String, String> = all("SELECT mbid, name FROM artist WHERE mbid IS NOT NULL") { it.getString(0) to it.getString(1) }.toMap()
+
+    fun similar(mbid: String): KeptSimilar? = setting("similar $mbid")
+    fun keepSimilar(mbid: String, found: KeptSimilar) = saving {
+        keep("similar $mbid", found)
+        // The answer names artists' IDs too, which saves asking for those later.
+        found.artists.forEach { db.execSQL("UPDATE artist SET mbid = ? WHERE name = ? COLLATE NOCASE AND mbid IS NULL", arrayOf<Any>(it.mbid, it.name)) }
+        db.execSQL("DELETE FROM setting WHERE name LIKE 'similar %' AND rowid NOT IN (SELECT rowid FROM setting WHERE name LIKE 'similar %' ORDER BY rowid DESC LIMIT 200)")
     }
 
     // Widgets

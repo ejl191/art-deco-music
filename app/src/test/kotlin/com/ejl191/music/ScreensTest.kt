@@ -35,6 +35,8 @@ class ScreensTest {
         override fun orderShelf(shelf: Shelf, order: Order) = go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }
         override fun browse(shelf: Shelf, period: Period) = go { it.browse(shelf, period) }
         override fun trends(period: Period) = go { it.copy(trends = period) }
+        override fun newOnly(on: Boolean) = go { it.copy(newOnly = on) }
+        override fun lookAgain() { asked += "look again" }
         override fun remove(play: Long, title: String) { asked += "remove $title" }
         override fun listen(title: String, artist: String) { asked += "listen $title $artist" }
         override fun chooseFile() { asked += "choose" }
@@ -189,6 +191,52 @@ class ScreensTest {
         assertEquals(2, screen.place.pages.size)
     }
 
+    @Test fun `similar artists lead from one to the next`() {
+        go { it.copy(tab = Tab.ARTISTS) }
+        show()
+        tap("Phoebe Bridgers")
+        shot("artist-explore")
+        tap("Explore similar artists")
+        rule.onNodeWithText("14 artists, most similar first. 11 new to you.").assertExists()
+        rule.onNodeWithText("Björk").assertExists("Accents do not hide that someone is in the library")
+        shot("similar")
+        tap("New to you")
+        rule.onNodeWithText("Radiohead").assertDoesNotExist()
+        shot("similar-new")
+        tap("Big Thief")
+        assertEquals(Page.Similar("Big Thief", "4", "US indie rock band"), screen.place.pages.last())
+        rule.onNodeWithText("US indie rock band · New to you").assertExists()
+        shot("similar-next")
+        tap("Listen on Spotify")
+        assertEquals("listen  Big Thief", asked.last())
+        tap("Everyone")
+        tap("Radiohead")
+        assertEquals(4, screen.place.pages.size)
+        rule.onNodeWithText("At a Glance").assertExists()
+        actions.back()
+        rule.waitForIdle()
+        tap("Close")
+        assertEquals(emptyList<Page>() to Tab.ARTISTS, screen.place.pages to screen.place.tab)
+    }
+
+    @Test fun `similar artists say when something is wrong`() {
+        val page = Page.Similar("Radiohead")
+        go { it.copy(pages = listOf(page)) }
+        screen = screen.copy(alike = Alike(page))
+        rule.mainClock.autoAdvance = false // The turning circle never rests.
+        show()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("Looking for similar artists").assertExists()
+        screen = screen.copy(alike = Alike(page, problem = "There is no connection. Check it and try again."))
+        rule.mainClock.advanceTimeBy(500)
+        rule.mainClock.autoAdvance = true
+        shot("similar-problem")
+        tap("Try again")
+        assertEquals("look again", asked.last())
+        screen = screen.copy(alike = Alike(page, emptyList()))
+        rule.onNodeWithText("Too few people play this artist to say who is similar.").assertExists()
+    }
+
     @Test fun `trends cover any time`() {
         go { it.copy(tab = Tab.TRENDS) }
         show()
@@ -297,6 +345,9 @@ class ScreensTest {
         shot("small-library")
         tapTab(Tab.ARTISTS)
         shot("small-artists")
+        actions.open(Page.Similar("Big Thief", "4", "US indie rock band"))
+        shot("small-similar")
+        actions.back()
         tapTab(Tab.TRENDS)
         shot("small-trends")
         tapTab(Tab.SETTINGS)

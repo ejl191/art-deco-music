@@ -10,7 +10,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import com.ejl191.music.core.*
-import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.*
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -19,6 +19,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Runs the real application class, activity, view model and storage. */
 @OptIn(ExperimentalTestApi::class)
@@ -114,6 +115,56 @@ class LaunchTest {
             await("Plays, most first")
             tab(Tab.ARTISTS)
             await("Name, Z to A")
+        }
+    }
+
+    @Test fun `similar artists are asked for once, and lead to new ones`() {
+        val asked = CopyOnWriteArrayList<String>()
+        var offline = true
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl!!
+                val id = url.queryParameter("artist_mbids")
+                asked += id ?: url.queryParameter("query") ?: "popularity"
+                fun some(vararg names: String) = MockResponse().setBody(names.joinToString(prefix = "[", postfix = "]") { """{"artist_mbid":"${it.lowercase()}","name":"$it","comment":"","score":${900 - it.length}}""" })
+                return when {
+                    offline -> MockResponse().setResponseCode(503)
+                    url.encodedPath.endsWith("popularity/artist") -> MockResponse().setBody("[]")
+                    id == "wrong" -> MockResponse().setResponseCode(400)
+                    id == "air" -> some("Zero 7", "The Cure", "Morcheeba")
+                    id != null -> some("Air", "Massive Attack")
+                    else -> MockResponse().setBody("""{"count":1,"artists":[{"id":"air","name":"Air"}]}""")
+                }
+            }
+        }
+        app.listens = ListenBrainz(Http(retryDelays = emptyList()), server.url("/"), server.url("/1/"), pause = 0)
+        app.history.read((Fixtures.HEAD + Fixtures.line(now, "Air", "Sexy Boy", artistId = "wrong") + Fixtures.line(now - 900, "The Cure", "Lovesong")).byteInputStream(), "a.csv", 1)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            await("Sexy Boy")
+            tab(Tab.ARTISTS)
+            await("2 artists")
+            rule.onNodeWithText("Air").performClick()
+            await("Explore similar artists")
+            rule.onNodeWithText("Explore similar artists").performClick()
+            await("The service is busy")
+            offline = false
+            asked.clear()
+            rule.onNodeWithText("Try again").performClick()
+            await("3 artists, most similar first. 2 new to you.")
+            assertEquals("A wrong ID from a file is put right by name", listOf("wrong", "artist:\"Air\"", "air", "popularity"), asked)
+            rule.onNodeWithText("Morcheeba").performClick()
+            await("Massive Attack")
+            rule.onNodeWithText("Listen on Spotify").performClick()
+            assertEquals("spotify:search:Morcheeba", shadowOf(app).nextStartedActivity.dataString)
+            asked.clear()
+            offline = true
+            rule.onNodeWithText("Back").performClick()
+            await("3 artists")
+            scenario.recreate()
+            await("3 artists")
+            assertTrue("An answer is remembered", asked.isEmpty())
+            app.history.removeEverything()
+            assertNull("Removing everything takes the answers along", app.history.similar("air"))
         }
     }
 
