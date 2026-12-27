@@ -55,10 +55,10 @@ object Fixtures {
     fun screen(place: Place, base: Screen = Screen(Settings(), place, today), l: Library = library): Screen {
         val detail = place.pages.lastOrNull { it is Page.Detail } as Page.Detail?
         val entry = detail?.let { l.find(it.shelf, it.key) }
-        val order = place.order(place.shelf)
+        fun list(tab: Tab) = place.shelf(tab)!!.let { ShelfList(l, it, place.view(tab), place.order(it), l.rows(it, place.view(tab).filter, place.order(it), today)) }
         return base.copy(
             place = place, today = today, library = l, plays = PlaysList(l, place.plays, place.order, l.plays(place.plays.filter, place.order, today)),
-            shelf = ShelfList(l, place.shelf, place.library, order, l.rows(place.shelf, place.library.filter, order, today)),
+            artists = list(Tab.ARTISTS), shelf = list(Tab.LIBRARY),
             trends = Trends(l, place.trends, l.summary(place.trends, today), Shelf.entries.associateWith { l.rows(it, Filter(period = place.trends), Order(Sort.PLAYS), today).take(5) }),
             about = entry?.let {
                 About(l, l.row(it)!!, l.summary(Period.All, today, it), if (it.shelf == Shelf.SONGS) l.versions(it) else emptyList(), if (it.shelf != Shelf.SONGS) l.within(it, Shelf.SONGS) else emptyList(), if (it.shelf == Shelf.ARTISTS || it.shelf == Shelf.SONGS) l.within(it, Shelf.ALBUMS) else emptyList(), if (it.shelf == Shelf.GENRES) l.within(it, Shelf.ARTISTS) else emptyList(), l.playsOf(it))

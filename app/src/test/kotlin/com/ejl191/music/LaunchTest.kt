@@ -65,7 +65,8 @@ class LaunchTest {
             await("1 of 40 plays")
             tab(Tab.LIBRARY)
             await("40 songs")
-            rule.onNodeWithText("Artists").performClick()
+            tab(Tab.ARTISTS)
+            await("2 artists")
             await("20 plays")
             tab(Tab.TRENDS)
             await("Plays Over Time")
@@ -111,7 +112,7 @@ class LaunchTest {
             await("Total plays, then artist")
             tab(Tab.LIBRARY)
             await("Plays, most first")
-            rule.onNodeWithText("Artists").performClick()
+            tab(Tab.ARTISTS)
             await("Name, Z to A")
         }
     }

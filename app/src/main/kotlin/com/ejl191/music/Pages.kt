@@ -5,7 +5,7 @@ import com.ejl191.music.core.Period
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 
-enum class Tab(val label: String) { PLAYS("Plays"), LIBRARY("Library"), TRENDS("Trends"), SETTINGS("Settings") }
+enum class Tab(val label: String) { PLAYS("Plays"), ARTISTS("Artists"), LIBRARY("Library"), TRENDS("Trends"), SETTINGS("Settings") }
 
 /** Screens that open over the tabs. */
 @Serializable
@@ -37,7 +37,7 @@ data class View(
 
 /** The Plays tab. [order] holds positions in [library]. */
 class PlaysList(val library: Library, val view: View, val order: Order, val plays: IntArray)
-/** The Library tab. */
+/** The Artists tab, or what the Library tab shows. */
 class ShelfList(val library: Library, val shelf: Shelf, val view: View, val order: Order, val rows: List<Row>)
 /** The Trends tab. */
 class Trends(val library: Library, val period: Period, val summary: Summary, val tops: Map<Shelf, List<Row>>)
@@ -63,7 +63,7 @@ interface Actions {
     fun order(order: Order) {}
     fun shelf(shelf: Shelf) {}
     fun orderShelf(shelf: Shelf, order: Order) {}
-    /** Opens the Library at [shelf] for a stretch of time. */
+    /** Opens the list of [shelf] for a stretch of time. */
     fun browse(shelf: Shelf, period: Period) {}
     fun trends(period: Period) {}
     fun remove(play: Long, title: String) {}

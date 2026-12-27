@@ -137,13 +137,13 @@ private fun Now(p: Playing) = Row(Modifier.fillMaxWidth().padding(vertical = 10.
     }
 }
 
-/** Songs, artists, albums or genres, each on one line. */
+/** Songs, artists, albums or genres, each on one line. The Library tab has chips to choose which; artists have their own tab. */
 @Composable
-fun LibraryScreen(l: ShelfList, s: Screen, actions: Actions) = Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
+fun LibraryScreen(tab: Tab, l: ShelfList, s: Screen, actions: Actions) = Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = if (tab == Tab.LIBRARY) 4.dp else 12.dp)) {
     val clock = rememberClock(s.today)
-    val shelf = s.place.shelf
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Shelf.entries.forEach { FilterChip(it == shelf, { actions.shelf(it) }, { Text(it.label, maxLines = 1, softWrap = false) }) } }
-    Controls(Tab.LIBRARY, s.place.library, "Search ${shelf.label.lowercase()}", s.place.order(shelf), Sort.forShelf(shelf), { actions.orderShelf(shelf, it) }, count(l.shelf, l.rows.size), actions)
+    val shelf = s.place.shelf(tab)!!
+    if (tab == Tab.LIBRARY) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (Shelf.entries - Shelf.ARTISTS).forEach { FilterChip(it == shelf, { actions.shelf(it) }, { Text(it.label, maxLines = 1, softWrap = false) }) } }
+    Controls(tab, s.place.view(tab), "Search ${shelf.label.lowercase()}", s.place.order(shelf), Sort.forShelf(shelf), { actions.orderShelf(shelf, it) }, count(l.shelf, l.rows.size), actions)
     val list = rememberLazyListState()
     var seen by rememberSaveable { mutableStateOf("${l.shelf} ${l.order} ${l.view}") }
     LaunchedEffect(l.shelf, l.order, l.view) { "${l.shelf} ${l.order} ${l.view}".let { if (it != seen) { seen = it; list.scrollToItem(0) } } }
@@ -174,10 +174,10 @@ private fun count(shelf: Shelf, n: Int) = "${number(n)} ${shelf.label.lowercase(
 @Composable
 fun FilterScreen(tab: Tab, s: Screen, actions: Actions) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     val view = s.place.view(tab)
-    PageTitle("Filter", if (tab == Tab.LIBRARY) "Library" else "Plays", actions::back) { if (view.narrowed) TextButton({ actions.change(tab) { it.copy(period = Period.All, genre = null) } }) { Text("Clear") } }
+    PageTitle("Filter", tab.label, actions::back) { if (view.narrowed) TextButton({ actions.change(tab) { it.copy(period = Period.All, genre = null) } }) { Text("Clear") } }
     Panel("Dates") { Periods(view.period, s.library?.years, s.today) { p -> actions.change(tab) { it.copy(period = p) } } }
     val genres = remember(s.library) { s.library?.rows(Shelf.GENRES, Filter(), Order(Sort.PLAYS), s.today).orEmpty().map { it.entry.name } }
-    if (tab != Tab.LIBRARY || s.place.shelf != Shelf.GENRES) Panel("Genre") {
+    if (s.place.shelf(tab) != Shelf.GENRES) Panel("Genre") {
         if (genres.isEmpty()) Help("Genres appear here once they have been looked up.")
         var every by rememberSaveable { mutableStateOf(false) }
         val listed = if (every) genres else (genres.take(MOST) + listOfNotNull(view.genre)).distinct()
@@ -190,7 +190,7 @@ fun FilterScreen(tab: Tab, s: Screen, actions: Actions) = Column(Modifier.fillMa
 /** Goes back to the list, and says how much is in it. */
 @Composable
 fun ShowButton(tab: Tab, s: Screen, actions: Actions) {
-    val found = if (tab == Tab.LIBRARY) s.shelf?.let { count(it.shelf, it.rows.size) } else s.plays?.let { plays(it.plays.size) }
+    val found = if (s.place.shelf(tab) != null) s.list(tab)?.let { count(it.shelf, it.rows.size) } else s.plays?.let { plays(it.plays.size) }
     MainButton(listOfNotNull("Show", found).joinToString(" "), onClick = actions::back)
 }
 private const val MOST = 24

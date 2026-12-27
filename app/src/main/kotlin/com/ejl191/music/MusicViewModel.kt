@@ -20,10 +20,19 @@ import java.time.LocalDate
 @Serializable
 data class Place(
     val tab: Tab = Tab.PLAYS, val pages: List<Page> = emptyList(),
-    val plays: View = View(), val library: View = View(), val order: Order = Order(Sort.DATE),
+    val plays: View = View(), val artists: View = View(), val library: View = View(), val order: Order = Order(Sort.DATE),
+    /** What the Library shows. Artists have their own tab. */
     val shelf: Shelf = Shelf.SONGS, val shelfOrders: Map<Shelf, Order> = emptyMap(), val trends: Period = Period.Past(30),
 ) {
-    fun view(tab: Tab) = if (tab == Tab.LIBRARY) library else plays
+    fun view(tab: Tab) = when (tab) { Tab.ARTISTS -> artists; Tab.LIBRARY -> library; else -> plays }
+    /** What the list on [tab] adds plays up by, or null where it shows every play. */
+    fun shelf(tab: Tab): Shelf? = when (tab) { Tab.ARTISTS -> Shelf.ARTISTS; Tab.LIBRARY -> shelf; else -> null }
+    fun change(tab: Tab, change: (View) -> View) = when (tab) { Tab.ARTISTS -> copy(artists = change(artists)); Tab.LIBRARY -> copy(library = change(library)); else -> copy(plays = change(plays)) }
+    /** The list of [shelf] for a stretch of time, most played first. */
+    fun browse(shelf: Shelf, period: Period): Place {
+        val to = if (shelf == Shelf.ARTISTS) Tab.ARTISTS else Tab.LIBRARY
+        return copy(tab = to, pages = emptyList(), shelf = if (to == Tab.LIBRARY) shelf else this.shelf, shelfOrders = shelfOrders + (shelf to Order(Sort.PLAYS))).change(to) { View(period = period, cleared = it.cleared + 1) }
+    }
     fun order(shelf: Shelf) = shelfOrders[shelf] ?: Order(Sort.PLAYS)
 }
 
@@ -39,18 +48,18 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
 
     // Where the person is
 
-    private val places = MutableStateFlow(handle.get<String>("place")?.let { runCatching { Json.decodeFromString<Place>(it) }.getOrNull() } ?: history.orders().let { Place(order = it.plays, shelfOrders = it.shelves) })
+    private val places = MutableStateFlow(handle.get<String>("place")?.let { runCatching { Json.decodeFromString<Place>(it) }.getOrNull() }?.let { if (it.shelf == Shelf.ARTISTS) it.copy(shelf = Shelf.SONGS) else it } ?: history.orders().let { Place(order = it.plays, shelfOrders = it.shelves) })
     val place: StateFlow<Place> = places
     private fun go(change: (Place) -> Place) { places.update(change); handle["place"] = Json.encodeToString(places.value) }
 
     override fun show(tab: Tab) = go { it.copy(tab = tab, pages = emptyList()) }
     override fun open(page: Page) { if (page == Page.Phone) checkPhone(); go { it.copy(pages = it.pages + page) } }
     override fun back() = go { it.copy(pages = it.pages.dropLast(1)) }
-    override fun change(tab: Tab, change: (View) -> View) = go { if (tab == Tab.LIBRARY) it.copy(library = change(it.library)) else it.copy(plays = change(it.plays)) }
+    override fun change(tab: Tab, change: (View) -> View) = go { it.change(tab, change) }
     override fun order(order: Order) { go { it.copy(order = order) }; save { history.keepOrders { it.copy(plays = order) } } }
     override fun shelf(shelf: Shelf) = go { it.copy(shelf = shelf) }
     override fun orderShelf(shelf: Shelf, order: Order) { go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }; save { history.keepOrders { it.copy(shelves = it.shelves + (shelf to order)) } } }
-    override fun browse(shelf: Shelf, period: Period) = go { it.copy(tab = Tab.LIBRARY, pages = emptyList(), shelf = shelf, library = View(period = period, cleared = it.library.cleared + 1), shelfOrders = it.shelfOrders + (shelf to Order(Sort.PLAYS))) }
+    override fun browse(shelf: Shelf, period: Period) = go { it.browse(shelf, period) }
     override fun trends(period: Period) = go { it.copy(trends = period) }
 
     /** The real date, so that an app left open moves on at midnight. */
@@ -69,8 +78,10 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     val playsList: StateFlow<PlaysList?> = combine(loaded, places.map { it.plays to it.order }.distinctUntilChanged(), today, ::Triple)
         .working { (l, p, t) -> PlaysList(l, p.first, p.second, l.plays(p.first.filter, p.second, t)) }.kept()
 
-    val shelfList: StateFlow<ShelfList?> = combine(loaded, places.map { Triple(it.shelf, it.library, it.order(it.shelf)) }.distinctUntilChanged(), today, ::Triple)
+    private fun shelfList(tab: Tab): StateFlow<ShelfList?> = combine(loaded, places.map { p -> p.shelf(tab)!!.let { Triple(it, p.view(tab), p.order(it)) } }.distinctUntilChanged(), today, ::Triple)
         .working { (l, p, t) -> ShelfList(l, p.first, p.second, p.third, l.rows(p.first, p.second.filter, p.third, t)) }.kept()
+    val artistList = shelfList(Tab.ARTISTS)
+    val libraryList = shelfList(Tab.LIBRARY)
 
     val trends: StateFlow<Trends?> = combine(loaded, places.map { it.trends }.distinctUntilChanged(), today, ::Triple).working { (l, p, t) ->
         Trends(l, p, l.summary(p, t), Shelf.entries.associateWith { l.rows(it, Filter(period = p), Order(Sort.PLAYS), t).take(5) })

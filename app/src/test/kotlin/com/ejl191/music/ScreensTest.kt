@@ -29,11 +29,11 @@ class ScreensTest {
         override fun show(tab: Tab) = go { it.copy(tab = tab, pages = emptyList()) }
         override fun open(page: Page) = go { it.copy(pages = it.pages + page) }
         override fun back() = go { it.copy(pages = it.pages.dropLast(1)) }
-        override fun change(tab: Tab, change: (View) -> View) = go { if (tab == Tab.LIBRARY) it.copy(library = change(it.library)) else it.copy(plays = change(it.plays)) }
+        override fun change(tab: Tab, change: (View) -> View) = go { it.change(tab, change) }
         override fun order(order: Order) = go { it.copy(order = order) }
         override fun shelf(shelf: Shelf) = go { it.copy(shelf = shelf) }
         override fun orderShelf(shelf: Shelf, order: Order) = go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }
-        override fun browse(shelf: Shelf, period: Period) = go { it.copy(tab = Tab.LIBRARY, shelf = shelf, library = View(period = period)) }
+        override fun browse(shelf: Shelf, period: Period) = go { it.browse(shelf, period) }
         override fun trends(period: Period) = go { it.copy(trends = period) }
         override fun remove(play: Long, title: String) { asked += "remove $title" }
         override fun listen(title: String, artist: String) { asked += "listen $title $artist" }
@@ -128,17 +128,39 @@ class ScreensTest {
         shot("library-by-fields")
     }
 
-    @Test fun `the library lists songs, artists, albums and genres`() {
-        go { it.copy(tab = Tab.LIBRARY) }
+    @Test fun `artists have their own tab`() {
         show(Palette.IVORY)
-        shot("library-songs")
-        tap("Artists")
-        shot("library-artists")
+        tapTab(Tab.ARTISTS)
+        rule.onNodeWithText("11 artists").assertExists()
+        shot("artists")
         rule.onNodeWithContentDescription("Sorted by Plays, most first. Change").performClick()
         rule.waitForIdle()
         shot("sort-menu")
         tap("Listening time")
-        shot("library-by-time")
+        assertEquals(Order(Sort.LISTENED), screen.place.order(Shelf.ARTISTS))
+        shot("artists-by-time")
+        rule.onNodeWithContentDescription("Sorted by Listening time, most first. Change").performClick()
+        tap("Sort by several fields")
+        rule.onNode(hasText("Name") and hasClickAction()).performScrollTo().performClick()
+        assertEquals(Order(listOf(By(Sort.LISTENED), By(Sort.NAME))), screen.place.order(Shelf.ARTISTS))
+        rule.onNodeWithText("Show 11 artists").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Filter by date or genre").performClick()
+        tap("Past 7 days")
+        rule.onNodeWithText("Show ", substring = true).performScrollTo().performClick()
+        assertEquals(View(period = Period.Past(7)), screen.place.artists)
+        assertEquals("The other lists keep their own filter", View() to View(), screen.place.plays to screen.place.library)
+        rule.onNodeWithContentDescription("Clear the filter").performClick()
+        rule.onNodeWithText("Search artists").performTextInput("bowie")
+        rule.onNodeWithText("1 artist").assertExists()
+        tap("David Bowie")
+        rule.onNodeWithText("At a Glance").assertExists()
+        assertEquals(Page.Detail(Shelf.ARTISTS, screen.about!!.row.entry.key), screen.place.pages.single())
+    }
+
+    @Test fun `the library lists songs, albums and genres`() {
+        go { it.copy(tab = Tab.LIBRARY) }
+        show(Palette.IVORY)
+        shot("library-songs")
         tap("Albums")
         rule.onNodeWithText("Disintegration").assertExists()
         tap("Genres")
@@ -182,7 +204,7 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Bar chart. Plays each", substring = true).performTouchInput { click(center) }
         shot("trends-all")
         rule.onAllNodesWithText("See all")[0].performScrollTo().performClick()
-        assertEquals(Tab.LIBRARY to Shelf.ARTISTS, screen.place.tab to screen.place.shelf)
+        assertEquals(Tab.ARTISTS to View(period = Period.All, cleared = 1), screen.place.tab to screen.place.artists)
         actions.trends(Period.Between("2023-03-01", "2023-09-30"))
         actions.show(Tab.TRENDS)
         rule.waitForIdle()
@@ -273,6 +295,8 @@ class ScreensTest {
         rule.waitForIdle()
         tapTab(Tab.LIBRARY)
         shot("small-library")
+        tapTab(Tab.ARTISTS)
+        shot("small-artists")
         tapTab(Tab.TRENDS)
         shot("small-trends")
         tapTab(Tab.SETTINGS)

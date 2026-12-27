@@ -19,7 +19,7 @@ import com.ejl191.music.core.Sort
 /** The fields a list is sorted by, first to last. Every choice applies at once. */
 @Composable
 fun SortScreen(tab: Tab, s: Screen, actions: Actions) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    val shelf = s.place.shelf.takeIf { tab == Tab.LIBRARY }
+    val shelf = s.place.shelf(tab)
     val by = (if (shelf != null) s.place.order(shelf) else s.place.order).by
     val usual = Order(if (shelf != null) Sort.PLAYS else Sort.DATE)
     fun sort(fields: List<By>) = Order(fields).let { if (shelf != null) actions.orderShelf(shelf, it) else actions.order(it) }

@@ -2,18 +2,18 @@ package com.ejl191.music.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.isSpecified
 import com.ejl191.music.*
 import com.ejl191.music.Tab
 import com.ejl191.music.core.Library
@@ -21,9 +21,12 @@ import java.time.LocalDate
 
 /** Everything the screens show. Parts are null until they have been worked out. */
 data class Screen(
-    val settings: Settings, val place: Place, val today: LocalDate, val library: Library? = null, val plays: PlaysList? = null, val shelf: ShelfList? = null,
+    val settings: Settings, val place: Place, val today: LocalDate, val library: Library? = null, val plays: PlaysList? = null, val artists: ShelfList? = null, val shelf: ShelfList? = null,
     val trends: Trends? = null, val about: About? = null, val data: DataState = DataState(), val phone: PhoneState = PhoneState(), val reading: Reading = Reading(), val playing: Playing? = null,
-)
+) {
+    /** The list on the Artists or Library tab. */
+    fun list(tab: Tab) = if (tab == Tab.ARTISTS) artists else shelf
+}
 
 @Composable
 fun HomeScreen(s: Screen, notice: Notice?, onNoticeShown: (Notice) -> Unit, actions: Actions) {
@@ -55,11 +58,17 @@ fun HomeScreen(s: Screen, notice: Notice?, onNoticeShown: (Notice) -> Unit, acti
             }
         },
         bottomBar = {
-            if (page == null) TabRow(tab.ordinal, Modifier.navigationBarsPadding(), containerColor = Deco.Ground, contentColor = Deco.Accent) {
-                Tab.entries.forEach { t -> Tab(tab == t, { actions.show(t) }, Modifier.height(48.dp)) {
-                    // Shrinks on a small phone with large text, where four names would not fit.
-                    BasicText(t.label, Modifier.padding(horizontal = 2.dp), MaterialTheme.typography.labelLarge.copy(color = Deco.Accent, textAlign = TextAlign.Center), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, 15.sp, 0.5f.sp))
-                } }
+            if (page == null) BoxWithConstraints(Modifier.navigationBarsPadding()) {
+                val style = MaterialTheme.typography.labelLarge
+                val measurer = rememberTextMeasurer()
+                // On a small phone with large text the names would not fit, so they all shrink alike.
+                val widest = Tab.entries.maxOf { measurer.measure(it.label, style, maxLines = 1, softWrap = false).size.width }
+                val fit = ((constraints.maxWidth / Tab.entries.size - with(LocalDensity.current) { 6.dp.roundToPx() }).toFloat() / widest).coerceAtMost(1f)
+                TabRow(tab.ordinal, containerColor = Deco.Ground, contentColor = Deco.Accent) {
+                    Tab.entries.forEach { t -> Tab(tab == t, { actions.show(t) }, Modifier.height(48.dp)) {
+                        Text(t.label, maxLines = 1, softWrap = false, style = style.copy(fontSize = style.fontSize * fit, letterSpacing = if (style.letterSpacing.isSpecified) style.letterSpacing * fit else style.letterSpacing))
+                    } }
+                }
             }
         },
     ) { padding ->
@@ -85,7 +94,7 @@ fun HomeScreen(s: Screen, notice: Notice?, onNoticeShown: (Notice) -> Unit, acti
                     Tab.SETTINGS -> SettingsScreen(s, actions)
                     else -> if (empty) WelcomeScreen(s, actions) else when (tab) {
                         Tab.PLAYS -> s.plays?.let { PlaysScreen(it, s, actions) } ?: Waiting()
-                        Tab.LIBRARY -> s.shelf?.let { LibraryScreen(it, s, actions) } ?: Waiting()
+                        Tab.ARTISTS, Tab.LIBRARY -> s.list(tab)?.let { LibraryScreen(tab, it, s, actions) } ?: Waiting()
                         else -> s.trends?.let { TrendsScreen(it, s, actions) } ?: Waiting()
                     }
                 }

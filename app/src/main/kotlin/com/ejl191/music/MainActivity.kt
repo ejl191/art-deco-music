@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
                     Screen(
                         settings, model.place.collectAsStateWithLifecycle().value, model.today.collectAsStateWithLifecycle().value,
                         library = model.library.collectAsStateWithLifecycle().value, plays = model.playsList.collectAsStateWithLifecycle().value,
-                        shelf = model.shelfList.collectAsStateWithLifecycle().value, trends = model.trends.collectAsStateWithLifecycle().value,
+                        artists = model.artistList.collectAsStateWithLifecycle().value, shelf = model.libraryList.collectAsStateWithLifecycle().value, trends = model.trends.collectAsStateWithLifecycle().value,
                         about = model.about.collectAsStateWithLifecycle().value, data = model.data.collectAsStateWithLifecycle().value,
                         phone = model.phone.collectAsStateWithLifecycle().value, reading = model.reading.collectAsStateWithLifecycle().value,
                         playing = model.playing.collectAsStateWithLifecycle().value,
