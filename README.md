@@ -1,0 +1,85 @@
+# Deco Music
+
+Every song you have played, in one list you can search, sort and filter. An art deco Android app in the style of [Deco Weather](https://github.com/ejl191/weather), [Deco Outings](https://github.com/ejl191/art-deco-activity-tool-) and [Deco Calories](https://github.com/ejl191/art-deco-calories). No account, key or ads.
+
+## What it does
+
+| Tab | Contents |
+| --- | --- |
+| Plays | Every single play. Search it, sort it by date, song, artist, album, genre or length, and filter it by dates and genre |
+| Library | The same plays added up by song, artist, album or genre. Sort by plays, name, first or last played, listening time, length or number of songs |
+| Trends | Plays over time, top artists, songs, albums and genres, busiest hours and weekdays, for any stretch of time |
+| Settings | Your files, phone listening, counting, the Listen button, lookups, colors |
+
+Tap anything for its own page: its plays over time, when you first and last heard it, the albums and songs that belong to it, and every play.
+
+### Searching
+
+Every word has to match somewhere in the song, artist or album, in any order. Accents, capitals and punctuation do not matter, so `beyonce` finds Beyoncé and `acdc` finds AC/DC. Put quotes around words that belong together, such as `"dark side"`.
+
+## Where plays come from
+
+### Your past, from a CSV file
+
+1. Open [lastfm.ghan.nl/export](https://lastfm.ghan.nl/export/) and enter your last.fm name.
+2. Set the type to Scrobbles and the format to CSV, then save the file.
+3. In the app, open Settings, Upload a CSV file, and choose it.
+
+Upload a newer file whenever you like. Plays that are already there are not counted twice. The list of loved songs from the same site looks alike but is not a list of plays, so the app turns it down.
+
+Other CSV files work too if they name their columns, with at least an artist, a song and a date in UTC.
+
+### New plays, from your phone
+
+Under Settings, This phone, allow notification access. That is the only way Android lets an app see what other apps are playing. From then on, songs are added as you play them.
+
+A play counts by last.fm's rule: the song is longer than 30 seconds, and you heard half of it or 4 minutes, whichever comes first. Advertisements and podcasts are skipped. Known music players count from the start, and you can turn each app on or off.
+
+The phone sees only what plays on it or through it. For anything you play elsewhere, upload a newer CSV file. When the phone and a file both have a play, it is counted once, as long as their times are within 10 minutes of each other.
+
+If the switch for access is gray, Android is holding it back because the app did not come from a store. Tap it once, then open the app's info page, tap the three dots and choose Allow restricted settings.
+
+## How songs are counted
+
+Remasters, mono and stereo mixes and deluxe editions count as one song. Live versions, remixes, acoustic takes and covers stay separate. A song's page lists the titles that were counted together, and a switch in Settings counts them all apart.
+
+## Genres and listening time
+
+The CSV file has neither genres nor song lengths. The app looks them up at MusicBrainz in the background, most played first. MusicBrainz allows about one question a second and is often busy, so a long history can take hours to fill in.
+
+- An artist gets up to three genres, the ones people voted for most. A song has its artist's genres.
+- A song's length is the one that most of its releases share. Songs your phone plays bring their own length.
+- Listening time is what the phone heard, or else the song's full length. Where lengths are missing, the app says "at least".
+
+## Widget
+
+Long-press the home screen, choose Widgets, then Deco Music. It shows your recent plays, or your top artists of the last seven days. You can set the metal, background and frame, and it resizes from one row upward.
+
+## Privacy
+
+Your plays stay on the phone, apart from the backup Android makes to your Google account if you have that turned on. The app does not read your notifications. Artist names and song titles are sent to MusicBrainz to look up genres and lengths, without any date or anything about you, and you can turn that off.
+
+Plays noted by the phone exist nowhere else. Use Settings, Upload a CSV file, Save a copy now and then. The copy can be uploaded on a new phone.
+
+## Build
+
+Needs JDK 17 or later and the Android SDK (platform 36).
+
+    ./gradlew :app:assembleRelease                      # app/build/outputs/apk/release
+    ./gradlew :core:test :app:testDebugUnitTest         # screenshots in app/build/shots
+
+Set `LIVE=1` to also run the tests that call MusicBrainz.
+
+`core` is plain Kotlin: files, titles, sorting, counting, the listening rule and MusicBrainz. `app` is the Android UI, storage, the phone listener and the widget.
+
+`core/src/main/resources/genres.txt` is the list of genres MusicBrainz recognizes, from `https://musicbrainz.org/ws/2/genre/all?fmt=txt`. MusicBrainz's core data, such as names and lengths, is in the public domain. Its tags, which the genres of an artist come from, are shared under CC BY-NC-SA 3.0, so this app has to stay non-commercial.
+
+### Automatic versions
+
+Every code change is tested. Changes on the default branch are then signed and published under [Releases](https://github.com/ejl191/art-deco-music/releases/latest) with a higher version number, so each installs over the last. This needs a repository secret named `SIGNING_KEY`: the base64 text of a zip of the `signing/` folder. Until it is there, changes are only tested.
+
+### Signing
+
+Release builds are signed with the permanent key in `signing/` (`deco-music.p12` and `signing.properties`). Git ignores that folder. Android only installs an update signed with the same key, so keep a private backup and copy the folder into the project root before building a release. Without it, the build produces `app-release-unsigned.apk`, which will not install. For testing, use `assembleDebug`.
+
+Typefaces are Limelight, Poiret One and Josefin Sans, under the SIL Open Font License (see `licenses/`).

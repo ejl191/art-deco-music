@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+*.jks
+*.keystore
+
+# Release signing key and password. Never commit.
+/signing/
+*.p12

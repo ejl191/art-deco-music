@@ -1,0 +1,159 @@
+package com.ejl191.music
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.ejl191.music.core.*
+import com.ejl191.music.core.Period
+import com.ejl191.music.widget.MusicWidget
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import java.time.LocalDate
+
+/** Where the person is in the app. Survives the phone closing it in the background. */
+@Serializable
+data class Place(
+    val tab: Tab = Tab.PLAYS, val pages: List<Page> = emptyList(),
+    val plays: View = View(), val library: View = View(), val order: Order = Order(Sort.DATE),
+    val shelf: Shelf = Shelf.SONGS, val shelfOrders: Map<Shelf, Order> = emptyMap(), val trends: Period = Period.Past(30),
+) {
+    fun view(tab: Tab) = if (tab == Tab.LIBRARY) library else plays
+    fun order(shelf: Shelf) = shelfOrders[shelf] ?: Order(Sort.PLAYS)
+}
+
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+class MusicViewModel(app: Application, private val handle: SavedStateHandle) : AndroidViewModel(app), Actions {
+    private val music = app as MusicApp
+    private val history = music.history
+    private val io = Dispatchers.IO
+
+    val settings: StateFlow<Settings> = history.settings
+    val reading: StateFlow<Reading> = music.reading
+    val playing: StateFlow<Playing?> = music.playing
+
+    // Where the person is
+
+    private val places = MutableStateFlow(handle.get<String>("place")?.let { runCatching { Json.decodeFromString<Place>(it) }.getOrNull() } ?: Place())
+    val place: StateFlow<Place> = places
+    private fun go(change: (Place) -> Place) { places.update(change); handle["place"] = Json.encodeToString(places.value) }
+
+    override fun show(tab: Tab) = go { it.copy(tab = tab, pages = emptyList()) }
+    override fun open(page: Page) { if (page == Page.Phone) checkPhone(); go { it.copy(pages = it.pages + page) } }
+    override fun back() = go { it.copy(pages = it.pages.dropLast(1)) }
+    override fun change(tab: Tab, change: (View) -> View) = go { if (tab == Tab.LIBRARY) it.copy(library = change(it.library)) else it.copy(plays = change(it.plays)) }
+    override fun order(order: Order) = go { it.copy(order = order) }
+    override fun shelf(shelf: Shelf) = go { it.copy(shelf = shelf) }
+    override fun orderShelf(shelf: Shelf, order: Order) = go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }
+    override fun browse(shelf: Shelf, period: Period) = go { it.copy(tab = Tab.LIBRARY, pages = emptyList(), shelf = shelf, library = View(period = period, cleared = it.library.cleared + 1), shelfOrders = it.shelfOrders + (shelf to Order(Sort.PLAYS))) }
+    override fun trends(period: Period) = go { it.copy(trends = period) }
+
+    /** The real date, so that an app left open moves on at midnight. */
+    val today = MutableStateFlow(LocalDate.now())
+
+    // The library
+
+    val library: StateFlow<Library?> = combine(history.changes, settings.map { it.merge }.distinctUntilChanged()) { _, merge -> merge }.conflate().mapLatest { merge ->
+        withContext(io) { history.load() }.let { withContext(Dispatchers.Default) { Library(it.artists, it.songs, it.albums, it.plays, merge) } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val loaded = library.filterNotNull()
+
+    private fun <T, R> Flow<T>.working(work: (T) -> R): Flow<R> = mapLatest { withContext(Dispatchers.Default) { work(it) } }
+    private fun <T> Flow<T>.kept(): StateFlow<T?> = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val playsList: StateFlow<PlaysList?> = combine(loaded, places.map { it.plays to it.order }.distinctUntilChanged(), today, ::Triple)
+        .working { (l, p, t) -> PlaysList(l, p.first, p.second, l.plays(p.first.filter, p.second.sort, p.second.down, t)) }.kept()
+
+    val shelfList: StateFlow<ShelfList?> = combine(loaded, places.map { Triple(it.shelf, it.library, it.order(it.shelf)) }.distinctUntilChanged(), today, ::Triple)
+        .working { (l, p, t) -> ShelfList(l, p.first, p.second, p.third, l.rows(p.first, p.second.filter, p.third.sort, p.third.down, t)) }.kept()
+
+    val trends: StateFlow<Trends?> = combine(loaded, places.map { it.trends }.distinctUntilChanged(), today, ::Triple).working { (l, p, t) ->
+        Trends(l, p, l.summary(p, t), Shelf.entries.associateWith { l.rows(it, Filter(period = p), Sort.PLAYS, true, t).take(5) })
+    }.kept()
+
+    val about: StateFlow<About?> = combine(loaded, places.map { it.pages.lastOrNull { p -> p is Page.Detail } as Page.Detail? }.distinctUntilChanged(), today, ::Triple).working { (l, p, t) ->
+        val entry = p?.let { l.find(it.shelf, it.key) } ?: return@working null
+        About(
+            l, l.row(entry)!!, l.summary(Period.All, t, entry), if (entry.shelf == Shelf.SONGS) l.versions(entry) else emptyList(),
+            if (entry.shelf != Shelf.SONGS) l.within(entry, Shelf.SONGS) else emptyList(),
+            if (entry.shelf == Shelf.ARTISTS || entry.shelf == Shelf.SONGS) l.within(entry, Shelf.ALBUMS) else emptyList(),
+            if (entry.shelf == Shelf.GENRES) l.within(entry, Shelf.ARTISTS) else emptyList(), l.playsOf(entry),
+        )
+    }.kept()
+
+    val data: StateFlow<DataState> = history.changes.mapLatest { withContext(io) { DataState(history.count(), history.uploads(), history.toLookUp()) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DataState())
+
+    // The phone
+
+    private val checks = MutableStateFlow(0)
+    val phone: StateFlow<PhoneState> = combine(checks, Listener.connected, history.changes) { _, connected, _ -> connected }.mapLatest { connected ->
+        withContext(io) { PhoneState(Listener.allowed(music), connected, Players.find(music, history.heardApps() + settings.value.apps.keys)) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PhoneState())
+    fun checkPhone() { Listener.wake(music); checks.value++ }
+    override fun wakeListener() { checkPhone(); notices.value = Notice("Asked Android to start listening again.") }
+
+    // Changes
+
+    private val notices = MutableStateFlow<Notice?>(null)
+    val notice: StateFlow<Notice?> = notices
+    fun noticeShown(n: Notice) { notices.compareAndSet(n, null) }
+    fun say(text: String) { notices.value = Notice(text) }
+
+    private fun save(work: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            withContext(io) { work() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            say("That could not be saved. Check that the phone has free space.")
+        }
+    }
+    private fun redraw() = MusicWidget.redrawAll(music)
+
+    override fun remove(play: Long, title: String) {
+        save { history.setGone(play, true); redraw(); notices.value = Notice("Removed one play of $title") { save { history.setGone(play, false); redraw() } } }
+    }
+    override fun update(change: (Settings) -> Settings) {
+        val before = settings.value
+        save {
+            history.update(change)
+            if (settings.value.lookUp != before.lookUp) if (settings.value.lookUp) LookUp.start(music) else LookUp.stop(music)
+        }
+    }
+
+    fun read(file: Uri) = music.read(file)
+    override fun clearReading() { if (!reading.value.busy) music.reading.value = Reading() }
+    override fun removeUpload(upload: Upload) { save { history.removeUpload(upload.id); redraw(); say("Removed ${plays(upload.plays)}") } }
+    override fun removeEverything() { save { history.removeEverything(); redraw(); say("Removed every play") }; clearReading() }
+
+    fun writeCopy(file: Uri) {
+        viewModelScope.launch {
+            say(
+                try {
+                    val count = withContext(io) { history.write(music.contentResolver.openOutputStream(file, "wt") ?: throw IOException("No file")) }
+                    "Saved ${plays(count)}"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    "The copy could not be saved. Try another folder."
+                },
+            )
+        }
+    }
+
+    override fun listen(title: String, artist: String) = start(Players.listen(settings.value.listenIn, if (settings.value.merge) Titles.clean(title) else title, artist), "No app on this phone can open that. You can choose another under Settings, Listen Button.")
+    override fun web(address: String) = start(listOf(Intent(Intent.ACTION_VIEW, Uri.parse(address))), "No browser found. The address is $address")
+    override fun allowListening() = start(Listener.screens(music), "Open Android's Settings, search for \"notification access\", and turn on Deco Music.")
+    override fun openAppInfo() = start(listOf(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", music.packageName, null))), "Open Android's Settings, then Apps, then Deco Music.")
+
+    /** Opens the first of [intents] that some app can handle. */
+    private fun start(intents: List<Intent>, otherwise: String) {
+        if (intents.none { runCatching { music.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }) say(otherwise)
+    }
+}

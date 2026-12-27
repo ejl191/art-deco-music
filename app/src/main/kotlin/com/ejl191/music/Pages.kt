@@ -1,0 +1,85 @@
+package com.ejl191.music
+
+import com.ejl191.music.core.*
+import com.ejl191.music.core.Period
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+
+enum class Tab(val label: String) { PLAYS("Plays"), LIBRARY("Library"), TRENDS("Trends"), SETTINGS("Settings") }
+
+/** Screens that open over the tabs. */
+@Serializable
+sealed interface Page {
+    /** A song, artist, album or genre. */
+    @Serializable data class Detail(val shelf: Shelf, val key: String) : Page
+    /** Dates and genre for the list on [tab]. */
+    @Serializable data class Filters(val tab: Tab) : Page
+    /** Bring plays in from a file, and save them to one. */
+    @Serializable data object Files : Page
+    /** Note what this phone plays. */
+    @Serializable data object Phone : Page
+    @Serializable data object Sources : Page
+}
+
+@Serializable
+data class Order(val sort: Sort, val down: Boolean = sort.down)
+
+/** What a list shows and how. */
+@Serializable
+data class View(
+    val text: String = "", val period: Period = Period.All, val genre: String? = null,
+    /** Goes up when the text is cleared by a button, so that the search box starts over. */
+    val cleared: Int = 0,
+) {
+    val filter get() = Filter(text, period, genre)
+    /** Dates or a genre are set. */
+    val narrowed get() = period != Period.All || genre != null
+}
+
+/** The Plays tab. [order] holds positions in [library]. */
+class PlaysList(val library: Library, val view: View, val order: Order, val plays: IntArray)
+/** The Library tab. */
+class ShelfList(val library: Library, val shelf: Shelf, val view: View, val order: Order, val rows: List<Row>)
+/** The Trends tab. */
+class Trends(val library: Library, val period: Period, val summary: Summary, val tops: Map<Shelf, List<Row>>)
+/** One song, artist, album or genre. */
+class About(val library: Library, val row: Row, val summary: Summary, val versions: List<Pair<String, Int>>, val songs: List<Row>, val albums: List<Row>, val artists: List<Row>, val plays: IntArray)
+
+/** What the settings pages say about the phone. */
+data class PhoneState(val allowed: Boolean = false, val connected: Boolean = false, val apps: List<PlayerApp> = emptyList())
+/** An app that plays things. [known] when it is a music player this app recognizes. */
+data class PlayerApp(val id: String, val name: String, val known: Boolean)
+
+data class DataState(val plays: Int = 0, val uploads: List<Upload> = emptyList(), val toLookUp: ToLookUp = ToLookUp(0, 0, 0, 0))
+
+/** A short note at the bottom of the screen. */
+data class Notice(val text: String, val undo: (() -> Unit)? = null)
+
+/** What screens can ask for. Tests replace the parts they check. */
+interface Actions {
+    fun show(tab: Tab) {}
+    fun open(page: Page) {}
+    fun back() {}
+    fun change(tab: Tab, change: (View) -> View) {}
+    fun order(order: Order) {}
+    fun shelf(shelf: Shelf) {}
+    fun orderShelf(shelf: Shelf, order: Order) {}
+    /** Opens the Library at [shelf] for a stretch of time. */
+    fun browse(shelf: Shelf, period: Period) {}
+    fun trends(period: Period) {}
+    fun remove(play: Long, title: String) {}
+    fun listen(title: String, artist: String) {}
+    fun chooseFile() {}
+    fun saveCopy() {}
+    fun clearReading() {}
+    fun removeUpload(upload: Upload) {}
+    fun removeEverything() {}
+    fun allowListening() {}
+    fun openAppInfo() {}
+    fun wakeListener() {}
+    fun web(address: String) {}
+    fun update(change: (Settings) -> Settings) {}
+}
+
+const val EXPORT_SITE = "https://lastfm.ghan.nl/export/"
+

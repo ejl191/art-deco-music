@@ -1,0 +1,229 @@
+package com.ejl191.music
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.ejl191.music.core.*
+import com.ejl191.music.core.Period
+import com.ejl191.music.ui.*
+import com.ejl191.music.widget.*
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h914dp-xhdpi", application = android.app.Application::class)
+class ScreensTest {
+    @get:Rule val rule = createComposeRule()
+
+    private var screen by mutableStateOf(Fixtures.screen(Place(), Screen(Settings(look = Look.MIDNIGHT), Place(), Fixtures.today, data = DataState(4_812, listOf(Upload(1, "recenttracks-someone-1798329600.csv", 1798329600000, 4_808)), ToLookUp(3, 11, 9, 36)))))
+    private val asked = mutableListOf<String>()
+    private fun go(change: (Place) -> Place) { screen = Fixtures.screen(change(screen.place), screen) }
+
+    private val actions = object : Actions {
+        override fun show(tab: Tab) = go { it.copy(tab = tab, pages = emptyList()) }
+        override fun open(page: Page) = go { it.copy(pages = it.pages + page) }
+        override fun back() = go { it.copy(pages = it.pages.dropLast(1)) }
+        override fun change(tab: Tab, change: (View) -> View) = go { if (tab == Tab.LIBRARY) it.copy(library = change(it.library)) else it.copy(plays = change(it.plays)) }
+        override fun order(order: Order) = go { it.copy(order = order) }
+        override fun shelf(shelf: Shelf) = go { it.copy(shelf = shelf) }
+        override fun orderShelf(shelf: Shelf, order: Order) = go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }
+        override fun browse(shelf: Shelf, period: Period) = go { it.copy(tab = Tab.LIBRARY, shelf = shelf, library = View(period = period)) }
+        override fun trends(period: Period) = go { it.copy(trends = period) }
+        override fun remove(play: Long, title: String) { asked += "remove $title" }
+        override fun listen(title: String, artist: String) { asked += "listen $title $artist" }
+        override fun chooseFile() { asked += "choose" }
+        override fun saveCopy() { asked += "copy" }
+        override fun removeUpload(upload: Upload) { asked += "remove ${upload.id}" }
+        override fun removeEverything() { asked += "remove everything" }
+        override fun allowListening() { asked += "allow" }
+        override fun web(address: String) { asked += address }
+        override fun update(change: (Settings) -> Settings) { screen = screen.copy(settings = change(screen.settings)) }
+    }
+
+    private fun show(palette: Palette = Palette.MIDNIGHT) = rule.setContent { DecoTheme(palette) { HomeScreen(screen, null, {}, actions) } }
+    private fun shot(name: String) { rule.waitForIdle(); rule.onRoot().captureRoboImage("build/shots/$name.png") }
+    private fun tap(text: String) = rule.onNodeWithText(text).performClick()
+    private fun tapTab(tab: Tab) = rule.onNode(hasText(tab.label) and hasClickAction() and SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)).performClick()
+    private fun reach(text: String) = rule.onNodeWithText(text).performScrollTo()
+
+    @Test fun `plays can be searched, sorted and filtered`() {
+        screen = screen.copy(playing = Playing(Sound(Track("Friday Morning", "Khruangbin"), 408_000, "com.spotify.music"), false))
+        show()
+        rule.onNodeWithText("Playing now").assertExists()
+        shot("plays")
+        rule.onNodeWithText("Search songs, artists, albums").performTextInput("bowie heroes")
+        rule.waitForIdle()
+        rule.onNodeWithText(" of ${plays(screen.library!!.plays.size)}", substring = true).assertExists()
+        assertTrue(screen.plays!!.plays.all { screen.library!!.song(it).artist == "David Bowie" })
+        shot("plays-search")
+        rule.onNodeWithContentDescription("Clear the search").performClick()
+        assertEquals("", screen.place.plays.text)
+        rule.onNodeWithContentDescription("Sorted by Date played", substring = true).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText("Artist") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        assertEquals(Order(Sort.ARTIST), screen.place.order)
+        rule.onNodeWithContentDescription("Sorted by Artist, A to Z. Change").performClick()
+        tap("Z to A")
+        assertEquals(Order(Sort.ARTIST, true), screen.place.order)
+        shot("plays-by-artist")
+        rule.onNodeWithContentDescription("Filter by date or genre").performClick()
+        shot("filter")
+        tap("Past 30 days")
+        reach("Jazz").performClick()
+        assertEquals(View(period = Period.Past(30), genre = "jazz", cleared = 1), screen.place.plays)
+        rule.onNodeWithText("Show ", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Past 30 days · Jazz", substring = true).assertExists()
+        shot("plays-filtered")
+        rule.onNodeWithContentDescription("Clear the filter").performClick()
+        assertEquals(View(cleared = 1), screen.place.plays)
+    }
+
+    @Test fun `the library lists songs, artists, albums and genres`() {
+        go { it.copy(tab = Tab.LIBRARY) }
+        show(Palette.IVORY)
+        shot("library-songs")
+        tap("Artists")
+        shot("library-artists")
+        rule.onNodeWithContentDescription("Sorted by Plays, most first. Change").performClick()
+        rule.waitForIdle()
+        shot("sort-menu")
+        tap("Listening time")
+        shot("library-by-time")
+        tap("Albums")
+        rule.onNodeWithText("Disintegration").assertExists()
+        tap("Genres")
+        shot("library-genres")
+        rule.onNodeWithText("Search genres").performTextInput("nothing like this")
+        rule.onNodeWithText("Nothing matches").assertExists()
+    }
+
+    @Test fun `a song shows its plays, versions and artist`() {
+        show()
+        rule.onNodeWithText("Search songs, artists, albums").performTextInput("heroes")
+        rule.waitForIdle()
+        rule.onAllNodesWithText("\"Heroes\"")[0].performClick()
+        shot("song")
+        tap("Listen on Spotify")
+        assertEquals("listen \"Heroes\" David Bowie", asked.last())
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Counted Together"))
+        rule.onNodeWithText("\"Heroes\" - 2017 Remaster").assertExists()
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Show all", substring = true))
+        shot("song-plays")
+        rule.onAllNodesWithText("Remove")[0].performClick()
+        assertEquals("remove \"Heroes\"", asked.last())
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("See David Bowie"))
+        tap("See David Bowie")
+        shot("artist")
+        assertEquals(2, screen.place.pages.size)
+    }
+
+    @Test fun `trends cover any time`() {
+        go { it.copy(tab = Tab.TRENDS) }
+        show()
+        shot("trends")
+        reach("Top Artists")
+        shot("trends-tops")
+        reach("Days of the Week")
+        rule.onNodeWithText("Hours of the Day").performScrollTo()
+        shot("trends-hours")
+        tap("All time")
+        rule.waitForIdle()
+        reach("Plays Over Time")
+        rule.onNodeWithContentDescription("Bar chart. Plays each", substring = true).performTouchInput { click(center) }
+        shot("trends-all")
+        rule.onAllNodesWithText("See all")[0].performScrollTo().performClick()
+        assertEquals(Tab.LIBRARY to Shelf.ARTISTS, screen.place.tab to screen.place.shelf)
+        actions.trends(Period.Between("2023-03-01", "2023-09-30"))
+        actions.show(Tab.TRENDS)
+        rule.waitForIdle()
+        shot("trends-dates")
+        rule.onNodeWithText("Mar 1, 2023 to Sep 30, 2023").performClick()
+        shot("trends-choose")
+    }
+
+    @Test fun `the first run says how to begin`() {
+        screen = Fixtures.screen(Place(), Screen(Settings(), Place(), Fixtures.today), Library(emptyList(), emptyList(), emptyList(), Plays.NONE, true))
+        show(Palette.IVORY)
+        shot("welcome")
+        tap("Open the export page")
+        tap("Choose CSV file")
+        assertEquals(listOf(EXPORT_SITE, "choose"), asked)
+        screen = screen.copy(reading = Reading(true, 12_000))
+        rule.onNodeWithText("Read 12,000 rows").assertExists()
+        screen = screen.copy(reading = Reading(message = "This file is empty.", failed = true))
+        rule.onNodeWithText("This file is empty.").assertExists()
+        reach("Turn on phone listening").performClick()
+        assertEquals(Page.Phone, screen.place.pages.single())
+    }
+
+    @Test fun `settings, files and the phone`() {
+        go { it.copy(tab = Tab.SETTINGS) }
+        show()
+        shot("settings")
+        rule.onNodeWithText("Count versions together").performClick()
+        assertFalse(screen.settings.merge)
+        tap("YouTube Music")
+        assertEquals(ListenIn.YOUTUBE_MUSIC, screen.settings.listenIn)
+        reach("Remove every play").performClick()
+        tap("Cancel")
+        assertTrue(asked.isEmpty())
+        reach("Remove every play").performClick()
+        tap("Remove")
+        assertEquals("remove everything", asked.last())
+        shot("settings-end")
+        reach("Upload a CSV file").performClick()
+        shot("files")
+        reach("Save a copy").performClick()
+        assertEquals("copy", asked.last())
+        rule.onNodeWithContentDescription("Remove recenttracks-someone-1798329600.csv").performScrollTo().performClick()
+        shot("files-confirm")
+        rule.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals("remove 1", asked.last())
+        actions.back()
+        tap("This phone")
+        shot("phone-off")
+        reach("Allow access").performClick()
+        assertEquals("allow", asked.last())
+        screen = screen.copy(phone = PhoneState(true, true, listOf(PlayerApp("com.spotify.music", "Spotify", true), PlayerApp("com.google.android.apps.youtube.music", "YouTube Music", true), PlayerApp("com.android.chrome", "Chrome", false))))
+        shot("phone-on")
+        reach("Chrome").performClick()
+        assertTrue(screen.settings.counts("com.android.chrome"))
+        screen = screen.copy(phone = screen.phone.copy(connected = false))
+        rule.onNodeWithText("Try again").assertExists()
+        actions.back()
+        reach("Sources").performClick()
+        shot("sources")
+    }
+
+    @Test fun `the widget can be styled`() {
+        var config by mutableStateOf(WidgetConfig())
+        var done = false
+        val l = Fixtures.library
+        val facts = WidgetFacts((1..5).map { p -> l.plays.size - p }.map { Recent(l.song(it).name, l.song(it).artist!!, l.time(it)) }, listOf("Khruangbin" to 14, "Björk" to 3), 17, Clock(Fixtures.today, false), Fixtures.today)
+        rule.setContent { DecoTheme { WidgetCustomizer(config, facts, { config = it }) { done = true } } }
+        tap("Top artists this week")
+        tap("Jade")
+        assertEquals(WidgetConfig(Contents.TOP, Metal.JADE), config)
+        shot("widget-setup")
+        tap("Save widget")
+        assertTrue(done)
+    }
+
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
+    @Test fun `a small phone with large text`() {
+        show(Palette.COPPER)
+        shot("small-plays")
+        tapTab(Tab.LIBRARY)
+        shot("small-library")
+        tapTab(Tab.TRENDS)
+        shot("small-trends")
+        tapTab(Tab.SETTINGS)
+        shot("small-settings")
+    }
+}

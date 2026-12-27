@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Deco Music</string>
+    <string name="listener_name">Deco Music, to note what you play</string>
+    <string name="widget_description">Recent plays, or this week\'s top artists</string>
+</resources>
