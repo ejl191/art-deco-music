@@ -33,7 +33,7 @@ Other CSV files work too if they name their columns, with at least an artist, a 
 
 Under Settings, This phone, allow notification access. That is the only way Android lets an app see what other apps are playing. From then on, songs are added as you play them.
 
-A play counts by last.fm's rule: the song is longer than 30 seconds, and you heard half of it or 4 minutes, whichever comes first. Advertisements and podcasts are skipped. Known music players count from the start, and you can turn each app on or off.
+A play counts by last.fm's rule: the song is longer than 30 seconds, and you heard half of it or 4 minutes, whichever comes first. Advertisements and podcasts are skipped. Known music players count from the start, and you can turn each app on or off. While a song plays, the top of Plays shows how long until it counts.
 
 The phone sees only what plays on it or through it. For anything you play elsewhere, upload a newer CSV file. When the phone and a file both have a play, it is counted once, as long as their times are within 10 minutes of each other.
 

@@ -64,9 +64,11 @@ class ListenerTest {
         assertEquals("Too soon", emptyList<String>(), saved())
         assertEquals("La femme d'argent", app.playing.value?.sound?.track?.title)
         assertFalse(app.playing.value!!.counted)
+        assertEquals("Half of the song, less what was heard", 115_000.0, (app.playing.value!!.countsAt!! - SystemClock.elapsedRealtime()).toDouble(), 1_000.0)
         pass(116)
         assertEquals(listOf("La femme d'argent"), saved())
         assertTrue(app.playing.value!!.counted)
+        assertNull(app.playing.value!!.countsAt)
         pass(100)
         // The next song arrives while the old position still shows, as players do.
         spotify.song("Sexy Boy", "Air", 298)

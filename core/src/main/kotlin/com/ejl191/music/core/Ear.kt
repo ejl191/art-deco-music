@@ -52,6 +52,9 @@ class Ear(private val save: (Sound, startedAt: Long, listenedMs: Long) -> Unit) 
     /** Milliseconds of listening until the current song counts, or null when there is nothing to wait for. */
     val due: Long? get() = if (sound == null || !playing || saved > 0) null else needed()?.let { (it - heard).coerceAtLeast(0) }
 
+    /** When the current song will count if it plays on, on the clock that `at` is read from, or null as for [due]. */
+    val dueAt: Long? get() = due?.let { runningSince!! + it }
+
     /** Call when [due] has passed. */
     fun check(at: Long) { settle(at); if (playing) runningSince = at; if (counts() && saved == 0L) keep() }
 

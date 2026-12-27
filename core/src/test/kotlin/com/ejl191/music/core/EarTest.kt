@@ -35,8 +35,10 @@ class EarTest {
         hear(song("One"), true, 0, 0)
         hear(song("One"), false, 50, 50)
         assertNull(ear.due)
+        assertNull(ear.dueAt)
         hear(song("One"), true, 50, 5000)
         assertEquals(50_000L, ear.due)
+        assertEquals(5_050_000L, ear.dueAt)
         ear.stop(5150 * 1000)
         assertEquals(listOf(Saved("One", 1_000_000, 200)), plays)
     }
@@ -73,6 +75,7 @@ class EarTest {
         ear.stop(30_000 * 1000)
         hear(song("Jingle", 25), true, 0, 40_000)
         assertNull(ear.due)
+        assertNull(ear.dueAt)
         ear.stop(40_025 * 1000)
         assertEquals(listOf(Saved("One", 1_000_000, 200)), plays)
     }

@@ -101,7 +101,7 @@ fun PhoneScreen(s: Screen, actions: Actions) = PageOf {
     val p = s.phone
     Panel("Note What I Play") {
         if (p.allowed) {
-            Text(if (p.connected) s.playing?.let { "Playing now: ${it.sound.track.title} by ${it.sound.track.artist}" } ?: "On. Play a song and it will appear here." else "Access is on, but Android is not running the listener right now.", style = MaterialTheme.typography.bodyLarge, color = if (p.connected) Deco.Ink else Deco.Warning)
+            Text(if (p.connected) s.playing?.let { "Playing now: ${it.sound.track.title} by ${it.sound.track.artist}, ${counting(it)}" } ?: "On. Play a song and it will appear here." else "Access is on, but Android is not running the listener right now.", style = MaterialTheme.typography.bodyLarge, color = if (p.connected) Deco.Ink else Deco.Warning)
             if (!p.connected) {
                 TextButton(actions::wakeListener) { Text("Try again") }
                 Help("If this keeps happening, open the app's info page and set its battery use to Unrestricted. Some phones stop apps to save power.")

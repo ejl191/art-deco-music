@@ -1,5 +1,6 @@
 package com.ejl191.music.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,7 @@ import com.ejl191.music.*
 import com.ejl191.music.Tab
 import com.ejl191.music.core.*
 import com.ejl191.music.core.Period
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -107,11 +109,22 @@ fun PlaysScreen(p: PlaysList, s: Screen, actions: Actions) = Column(Modifier.fil
 
 private fun initial(name: String?) = name?.let { Titles.sortable(it).take(1).uppercase() } ?: "None"
 
+/** Whether the song that is playing has counted, or how long until it does. */
+@Composable
+fun counting(p: Playing): String {
+    if (p.counted) return "counted"
+    val at = p.countsAt ?: return "too short to count"
+    fun left() = ((at - SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0)
+    var seconds by remember(at) { mutableLongStateOf(left()) }
+    LaunchedEffect(at) { while (seconds > 0) { delay(1_000); seconds = left() } }
+    return if (seconds > 0) "counts in ${length((seconds * 1000).toInt())}" else "about to count"
+}
+
 /** What the phone is playing. */
 @Composable
 private fun Now(p: Playing) = Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
-        Text(if (p.counted) "Playing now, counted" else "Playing now", style = MaterialTheme.typography.labelMedium, color = Deco.Accent)
+        Text("Playing now, ${counting(p)}", style = MaterialTheme.typography.labelMedium, color = Deco.Accent)
         Text("${p.sound.track.title} · ${p.sound.track.artist}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

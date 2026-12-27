@@ -1,5 +1,6 @@
 package com.ejl191.music
 
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -52,9 +53,9 @@ class ScreensTest {
     private fun reach(text: String) = rule.onNodeWithText(text).performScrollTo()
 
     @Test fun `plays can be searched, sorted and filtered`() {
-        screen = screen.copy(playing = Playing(Sound(Track("Friday Morning", "Khruangbin"), 408_000, "com.spotify.music"), false))
+        screen = screen.copy(playing = Playing(Sound(Track("Friday Morning", "Khruangbin"), 408_000, "com.spotify.music"), false, SystemClock.elapsedRealtime() + 144_000))
         show()
-        rule.onNodeWithText("Playing now").assertExists()
+        rule.onNodeWithText("Playing now, counts in 2:24").assertExists()
         shot("plays")
         rule.onNodeWithText("Search songs, artists, albums").performTextInput("bowie heroes")
         rule.waitForIdle()

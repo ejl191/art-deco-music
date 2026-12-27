@@ -97,7 +97,7 @@ class Listener : NotificationListenerService() {
             show()
         }
 
-        fun now(): Playing? = ear.sound?.takeIf { ear.playing }?.let { Playing(it, ear.counted) }
+        fun now(): Playing? = ear.sound?.takeIf { ear.playing }?.let { Playing(it, ear.counted, ear.dueAt) }
     }
 
     private fun show() { app.playing.value = players.values.firstNotNullOfOrNull { it.now() } }

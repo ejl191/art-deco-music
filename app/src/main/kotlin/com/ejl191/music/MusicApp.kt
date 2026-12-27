@@ -17,8 +17,11 @@ import java.io.IOException
 /** A file on its way in, or what came of it. */
 data class Reading(val busy: Boolean = false, val rows: Int = 0, val message: String? = null, val failed: Boolean = false)
 
-/** What the phone is playing now. [counted] once it has been saved. */
-data class Playing(val sound: Sound, val counted: Boolean)
+/**
+ * What the phone is playing now. [counted] once it has been saved. Until then [countsAt] is when that will happen if the song
+ * plays on, in milliseconds since the phone started, or null for a song too short to count.
+ */
+data class Playing(val sound: Sound, val counted: Boolean, val countsAt: Long? = null)
 
 class MusicApp : Application(), Configuration.Provider {
     override val workManagerConfiguration = Configuration.Builder().build()
