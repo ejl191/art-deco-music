@@ -3,6 +3,8 @@ package com.ejl191.music
 import android.appwidget.AppWidgetManager
 import android.graphics.Bitmap
 import android.widget.ImageView
+import com.ejl191.music.core.Sound
+import com.ejl191.music.core.Track
 import com.ejl191.music.ui.Clock
 import com.ejl191.music.widget.*
 import org.junit.Assert.*
@@ -54,6 +56,21 @@ class WidgetTest {
         assertEquals("Last played: Maria También by Khruangbin; \"Heroes\" by David Bowie; EARFQUAKE by Tyler, The Creator", WidgetRenderer.describe(facts, WidgetConfig()))
         assertTrue(WidgetRenderer.describe(facts, WidgetConfig(Contents.TOP)).startsWith("Top artists this week: Khruangbin, 14 plays"))
         assertEquals("No plays yet", WidgetRenderer.describe(nothing, WidgetConfig()))
+    }
+
+    @Test fun `a slow redraw never brings back an older play`() {
+        val manager = AppWidgetManager.getInstance(app)
+        val shadow = shadowOf(manager)
+        val id = shadow.createWidget(MusicWidget::class.java, R.layout.widget)
+        val now = System.currentTimeMillis() / 1000
+        repeat(25) { i ->
+            val others = List(3) { kotlin.concurrent.thread { MusicWidget.redraw(app, manager, id) } }
+            app.history.heard(Sound(Track("Song $i", "Air", null), 200_000, "com.spotify.music"), now + i, 100_000)
+            MusicWidget.redraw(app, manager, id)
+            others.forEach { it.join() }
+            val shown = shadow.getViewFor(id).findViewById<ImageView>(R.id.art).contentDescription
+            assertTrue("Song $i is the latest, but the widget says $shown", shown.startsWith("Last played: Song $i by Air"))
+        }
     }
 
     @Test fun `a widget on the home screen follows the history`() {

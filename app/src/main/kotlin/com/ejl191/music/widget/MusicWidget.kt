@@ -32,6 +32,8 @@ class MusicWidget : AppWidgetProvider() {
             manager.getAppWidgetIds(ComponentName(context, MusicWidget::class.java)).forEach { redraw(context, manager, it) }
         }
 
+        /** One at a time: of two at once, the one that read the history first could finish last and put old plays back. */
+        @Synchronized
         fun redraw(context: Context, manager: AppWidgetManager, id: Int) {
             val history = (context.applicationContext as MusicApp).history
             val config = history.widget(id)
