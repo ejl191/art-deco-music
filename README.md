@@ -91,7 +91,7 @@ Long-press the home screen, choose Widgets, then Deco Music. It shows your recen
 
 Your plays stay on the phone, apart from the backup Android makes to your Google account if you have that turned on. The app does not read your notifications. Artist names and song titles are sent to MusicBrainz to look up genres and lengths, without any date or anything about you, and you can turn that off. When you explore similar artists, the ID of that one artist is sent to ListenBrainz, or its name to MusicBrainz if the ID is not known yet. ListenBrainz hears nothing before you ask.
 
-When you open a song or album, its name, artist and album are sent to MusicBrainz to identify the album, the album's ID to the Cover Art Archive for the picture, and the song and artist to LRCLIB for the lyrics. You can turn each off. What they answer is kept in the app's cache, which is not part of the backup.
+When you open a song or album, its name, artist and album are sent to MusicBrainz to identify the album, the album's ID to the Cover Art Archive for the picture, and the song and artist to LRCLIB for the lyrics. LRCLIB requires apps to give an address, so it also gets the address of this page. It is the same for everyone who uses the app. You can turn each off. What they answer is kept in the app's cache, which is not part of the backup.
 
 When you export from last.fm, your last.fm name, your key and the dates are sent to last.fm, and nothing else. The key is kept in the app's own storage, so it is part of Android's backup too. It is not in the files the app saves.
 

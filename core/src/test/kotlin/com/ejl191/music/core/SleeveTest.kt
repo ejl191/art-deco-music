@@ -30,7 +30,9 @@ class SleeveTest {
             entry("Paper Lantern", "The Example", 200, instrumental = true),
         ).joinToString() + "]")
         assertEquals(Lyrics("a lamp on the stair\n\nand a moth in the air"), lrc.lyrics("The Example", "Paper Lantern (feat. A Guest) - Mono", 200_000))
-        val asked = server.takeRequest().requestUrl!!
+        val request = server.takeRequest()
+        assertEquals("DecoMusic/1.0 (Android; personal listening history; https://github.com/ejl191/art-deco-music)", request.getHeader("User-Agent"))
+        val asked = request.requestUrl!!
         assertEquals(listOf("/api/search", "Paper Lantern", "The Example"), listOf(asked.encodedPath, asked.queryParameter("track_name"), asked.queryParameter("artist_name")))
     }
 
@@ -75,7 +77,9 @@ class SleeveTest {
         server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", server.url("/elsewhere.jpg")))
         answer("picture")
         assertEquals("picture", covers.front("album")!!.decodeToString())
-        assertEquals("/release-group/album/front-500", server.takeRequest().path)
+        val request = server.takeRequest()
+        assertEquals("/release-group/album/front-500", request.path)
+        assertEquals("Only LRCLIB gets the address", "DecoMusic/1.0 (Android; personal listening history)", request.getHeader("User-Agent"))
         answer("", 404)
         assertNull(covers.front("album"))
         repeat(2) { answer("", 503) }
@@ -95,12 +99,17 @@ class SleeveTest {
         assertEquals("No more questions within that minute", 3, server.requestCount)
     }
 
+    /** Calls the real service. Runs only with LIVE=1. */
+    @Test fun `live lyrics`() = runBlocking {
+        assumeTrue(System.getenv("LIVE") == "1")
+        for ((artist, title) in listOf("Air" to "Sexy Boy", "Miles Davis" to "So What")) println("lyrics of $title: ${LrcLib(Http()).lyrics(artist, title, 0)!!.text.length} letters")
+    }
+
     /** Calls the real services. Runs only with LIVE=1. */
-    @Test fun live() = runBlocking {
+    @Test fun `live covers`() = runBlocking {
         assumeTrue(System.getenv("LIVE") == "1")
         val real = Http(retryDelays = listOf(3_000, 5_000, 8_000))
         for ((artist, title, album) in listOf(Triple("Air", "Sexy Boy", "Moon Safari"), Triple("David Bowie", "\"Heroes\" - 2017 Remaster", "\"Heroes\" (2017 Remaster)"), Triple("Björk", "Jóga", "Homogenic"), Triple("Tyler, The Creator", "EARFQUAKE", "IGOR"), Triple("Miles Davis", "So What", "Kind of Blue (Legacy Edition)"))) {
-            runCatching { LrcLib(real).lyrics(artist, title, 0) }.fold({ println("lyrics of $title: ${it?.text?.lines()?.size} lines, ${it?.text?.length} letters") }) { println("lyrics of $title: $it") }
             val groups = MusicBrainz(real).let { m -> runCatching { m.albums(artist, album, null).ifEmpty { m.albumsWith(artist, title, album) } }.onFailure { println("album $album: $it") }.getOrDefault(emptyList()) }
             runCatching { groups.take(3).firstNotNullOfOrNull { Covers(real).front(it) } }.fold({ println("cover of $album: $groups ${it?.size} bytes") }) { println("cover of $album: $groups $it") }
         }

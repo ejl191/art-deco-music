@@ -27,9 +27,9 @@ class Http(
     /** Waits before each retry, in milliseconds. MusicBrainz is often busy for a few seconds. */
     private val retryDelays: List<Long> = listOf(2_000, 4_000, 8_000, 15_000),
 ) {
-    /** Gets [url], or sends it [post] if there is one. With [once], a failure is not tried again. */
-    suspend fun json(url: HttpUrl, post: String? = null, once: Boolean = false): JsonElement {
-        val body = if (once) fetch(url, post) else retrying(url) { fetch(url, post) }
+    /** Gets [url], or sends it [post] if there is one. With [once], a failure is not tried again. [page] is the app's own address, for services that insist on one. */
+    suspend fun json(url: HttpUrl, post: String? = null, once: Boolean = false, page: String? = null): JsonElement {
+        val body = if (once) fetch(url, post, page = page) else retrying(url) { fetch(url, post, page = page) }
         return try {
             Json.parseToJsonElement(body.decodeToString())
         } catch (e: IllegalArgumentException) {
@@ -59,12 +59,12 @@ class Http(
         return work()
     }
 
-    private suspend fun fetch(url: HttpUrl, post: String?, accept: String = "application/json"): ByteArray {
+    private suspend fun fetch(url: HttpUrl, post: String?, accept: String = "application/json", page: String? = null): ByteArray {
         val wait = quietFor(url)
         if (wait > PATIENCE) throw HttpException(429, url.host)
         delay(wait)
         // These services ask apps to name themselves. This names the app, never the person.
-        val request = Request.Builder().url(url).header("User-Agent", "DecoMusic/1.0 (Android; personal listening history)").header("Accept", accept)
+        val request = Request.Builder().url(url).header("User-Agent", "DecoMusic/1.0 (${listOfNotNull("Android; personal listening history", page).joinToString("; ")})").header("Accept", accept)
             .apply { if (post != null) post(post.toRequestBody("application/json".toMediaType())) }.build()
         return suspendCancellableCoroutine { cont ->
             val call = client.newCall(request)

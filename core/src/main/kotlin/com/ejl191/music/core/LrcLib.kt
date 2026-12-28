@@ -22,13 +22,16 @@ class LrcLib(private val http: Http, private val base: HttpUrl = "https://lrclib
         // The search wants every word it is given, so guests are left out of the title, and out of the artist if that finds nothing.
         for (who in listOf(artist, Titles.lead(artist)).distinct()) {
             pace.turn()
-            val found = http.json(base.newBuilder().addPathSegment("search").addQueryParameter("track_name", Titles.bare(title)).addQueryParameter("artist_name", who).build()).list()
+            val found = http.json(base.newBuilder().addPathSegment("search").addQueryParameter("track_name", Titles.bare(title)).addQueryParameter("artist_name", who).build(), page = PAGE).list()
             choose(found, who, title, lengthMs)?.let { return it }
         }
         return null
     }
 
     companion object {
+        /** LRCLIB requires apps to say where they can be found. The address holds its owner's GitHub name, so no other service gets it. */
+        private const val PAGE = "https://github.com/ejl191/art-deco-music"
+
         internal fun choose(found: List<JsonElement>, artist: String, title: String, lengthMs: Int): Lyrics? {
             val name = Titles.fold(Titles.clean(title))
             val bare = Titles.fold(Titles.bare(title))
