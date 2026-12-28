@@ -45,7 +45,11 @@ class Listener : NotificationListenerService() {
             follow(manager.getActiveSessions(me))
             isConnected.value = true
             isStopped.value = false
+            Awake.start(this)
             Watch.start(this)
+            handler.removeCallbacks(look)
+            lookedAt = 0
+            look.run()
         } catch (_: SecurityException) { // Access was withdrawn at that very moment.
             isConnected.value = false
         }
@@ -56,9 +60,29 @@ class Listener : NotificationListenerService() {
 
     private fun end() {
         isConnected.value = false
+        handler.removeCallbacks(look)
         manager.removeOnActiveSessionsChangedListener(sessionsChanged)
         players.values.toList().forEach { it.end() }
     }
+
+    /**
+     * Asks the players themselves every minute. Android tells an app what changes, but once it fails to deliver a single change,
+     * it never sends that app another, and does not say so.
+     */
+    private val look = object : Runnable {
+        override fun run() {
+            if (!isConnected.value) return
+            // This clock stands still while the phone sleeps, but not while the app is frozen.
+            val now = SystemClock.uptimeMillis()
+            val late = if (lookedAt == 0L) 0 else now - lookedAt - LOOK
+            lookedAt = now
+            if (late > FROZEN) clock().let { to -> app.scope.launch { app.history.keepPause(Pause(to - (late + LOOK) / 1000, to)) } }
+            try { follow(manager.getActiveSessions(name(this@Listener))) } catch (_: SecurityException) { return }
+            players.values.toList().forEach { it.look() }
+            handler.postDelayed(this, LOOK)
+        }
+    }
+    private var lookedAt = 0L
 
     private fun follow(controllers: List<MediaController>) {
         val tokens = controllers.map { it.sessionToken }.toSet()
@@ -82,6 +106,17 @@ class Listener : NotificationListenerService() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = hear()
         override fun onPlaybackStateChanged(state: PlaybackState?) = hear()
         override fun onSessionDestroyed() = end()
+
+        /** Catches up with the player. If it has moved on without a word, Android has stopped telling, so this signs up again. */
+        fun look() {
+            val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+            val sound = sound(controller.packageName, controller.metadata)?.track
+            if (playing != ear.playing || sound != null && (sound.title != ear.sound?.track?.title || sound.artist != ear.sound?.track?.artist)) {
+                controller.unregisterCallback(this)
+                controller.registerCallback(this, handler)
+            }
+            hear()
+        }
 
         private fun hear() {
             val at = SystemClock.elapsedRealtime()
@@ -116,6 +151,9 @@ class Listener : NotificationListenerService() {
     }
 
     companion object {
+        private const val LOOK = 60_000L
+        /** How late a look is when the app must have been frozen. Being busy does not take this long. */
+        private const val FROZEN = 120_000L
         private val isConnected = MutableStateFlow(false)
         internal var clock: () -> Long = { System.currentTimeMillis() / 1000 } // Tests supply a clock that keeps up with their own.
         /** Whether Android is running this now. */
@@ -133,7 +171,11 @@ class Listener : NotificationListenerService() {
         fun allowed(context: Context) = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
         /** Makes sure that Android is listening, or starts again soon. */
-        fun wake(context: Context) { if (allowed(context) && !isConnected.value) scope.launch { revive(context.applicationContext) } }
+        fun wake(context: Context) {
+            if (!allowed(context)) { Awake.stop(context); return }
+            Awake.start(context)
+            if (!isConnected.value) scope.launch { revive(context.applicationContext) }
+        }
 
         /** Waits for Android to start this, and has it start over if it does not. */
         suspend fun revive(context: Context) {

@@ -20,9 +20,11 @@ class Watch(context: Context, params: WorkerParameters) : CoroutineWorker(contex
     }
 }
 
-/** Runs after the app is updated. Android stops the listener for that and does not always start it again. */
+/** Runs after the app is updated or the phone restarts. Android stops the listener then and does not always start it again. */
 class Updated : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED && Listener.allowed(context)) Watch.once(context)
+        if (intent.action !in listOf(Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED) || !Listener.allowed(context)) return
+        Awake.start(context) // One of the few moments when Android allows this from the background.
+        Watch.once(context)
     }
 }

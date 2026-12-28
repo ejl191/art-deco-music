@@ -49,6 +49,11 @@ class ListenerTest {
             shadow.setMetadata(m.build())
             shadow.executeOnMetadataChanged(m.build())
         }
+        /** What a player does while Android no longer tells the app. */
+        fun unheard(title: String, artist: String, seconds: Long) {
+            shadow.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, artist).putLong(MediaMetadata.METADATA_KEY_DURATION, seconds * 1000).build())
+            shadow.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f, SystemClock.elapsedRealtime()).build())
+        }
         fun state(playing: Boolean, position: Long) {
             val s = PlaybackState.Builder().setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, position * 1000, 1f, SystemClock.elapsedRealtime()).build()
             shadow.setPlaybackState(s)
@@ -98,6 +103,51 @@ class ListenerTest {
         assertEquals(316.0, plays.listened[0] / 1000.0, 1.0)
         assertEquals(160.0, plays.listened[1] / 1000.0, 1.0)
         assertEquals(setOf("com.spotify.music"), app.history.heardApps())
+    }
+
+    @Test fun `songs count even when Android stops telling about them`() {
+        val spotify = Pretend("com.spotify.music")
+        manager.addController(spotify.controller)
+        listener.onListenerConnected()
+        spotify.song("One", "Air", 200)
+        spotify.state(true, 0)
+        pass(200)
+        for (title in listOf("Two", "Three", "Four")) { spotify.unheard(title, "Air", 230); pass(230) }
+        spotify.unheard("Five", "Air", 230)
+        pass(61)
+        assertEquals(listOf("One", "Two", "Three", "Four"), saved())
+        assertEquals("Five", app.playing.value?.sound?.track?.title)
+        assertNull("Nothing was frozen", app.history.pause())
+        listener.onListenerDisconnected()
+        spotify.unheard("Six", "Air", 230)
+        pass(300)
+        assertEquals("Without access it does not look", 4, saved().size)
+    }
+
+    @Test fun `it runs in a way that Android does not freeze, and says when it was frozen`() {
+        Awake.stop(app)
+        fun started() = generateSequence { shadowOf(app).nextStartedService }.count { it.component?.className == Awake::class.java.name }
+        Updated().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertEquals("Not without access", 0, started())
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", ComponentName(app, Listener::class.java).flattenToString())
+        for (action in listOf(Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED)) { Updated().onReceive(app, Intent(action)); assertEquals(action, 1, started()) }
+        val awake = Robolectric.buildService(Awake::class.java, Intent()).create().startCommand(0, 1)
+        assertEquals("Listening for songs", shadowOf(awake.get()).lastForegroundNotification.extras.getString("android.title"))
+        listener.onListenerConnected()
+        assertEquals("Once is enough", 0, started())
+        pass(600)
+        assertNull(app.history.pause())
+        val from = Listener.clock()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofHours(3))
+        pass(0)
+        val pause = app.history.pause()!!
+        assertEquals(from.toDouble(), pause.from.toDouble(), 61.0)
+        assertEquals(Listener.clock().toDouble(), pause.to.toDouble(), 2.0)
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
+        Listener.wake(app)
+        assertEquals("Without access there is nothing to stay awake for", Awake::class.java.name, shadowOf(app).nextStoppedService?.component?.className)
+        awake.destroy()
+        listener.onListenerDisconnected()
     }
 
     /** What Android 15 does with an app's requests, from its ManagedServices: asking to start again only undoes having asked to stop. */

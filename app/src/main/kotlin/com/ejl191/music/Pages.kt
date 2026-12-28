@@ -56,7 +56,7 @@ class Hit(val row: Row, val line: String)
 class Hits(val phrase: String, val count: Int, val exact: List<Hit>, val near: List<Hit>)
 
 /** What the settings pages say about the phone. */
-data class PhoneState(val allowed: Boolean = false, val connected: Boolean = false, /** Android does not listen, even when asked to. */ val stopped: Boolean = false, val apps: List<PlayerApp> = emptyList())
+data class PhoneState(val allowed: Boolean = false, val connected: Boolean = false, /** Android does not listen, even when asked to. */ val stopped: Boolean = false, val apps: List<PlayerApp> = emptyList(), val pause: Pause? = null)
 /** An app that plays things. [known] when it is a music player this app recognizes. */
 data class PlayerApp(val id: String, val name: String, val known: Boolean)
 

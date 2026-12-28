@@ -51,6 +51,9 @@ data class Added(val added: Int, val known: Int, val result: PlaysFile.Result)
 class Loaded(val artists: List<Artist>, val songs: List<Song>, val albums: List<Album>, val plays: Plays)
 /** How much is left to look up. */
 data class ToLookUp(val artists: Int, val allArtists: Int, val songs: Int, val allSongs: Int)
+/** A time when Android had the app frozen while it should have been listening, in seconds since 1970. */
+@Serializable
+data class Pause(val from: Long, val to: Long)
 /** One play as a widget shows it. */
 data class Recent(val title: String, val artist: String, val time: Long)
 
@@ -203,6 +206,10 @@ class History(context: Context) {
     /** Apps heard playing something, whether or not they count. */
     fun heardApps(): Set<String> = setting<Set<String>>("heard").orEmpty()
     fun addHeardApp(app: String) { if (app !in heardApps()) { saving { keep("heard", heardApps() + app) }; changed() } }
+
+    /** The last time that Android froze the app. */
+    fun pause(): Pause? = setting<Pause>("pause")
+    fun keepPause(pause: Pause) { saving { keep("pause", pause) }; changed() }
 
     // Looking up genres and lengths. `looked` is 0 at first, 1 when a song or artist should be asked about on its own, and 2 when done.
 

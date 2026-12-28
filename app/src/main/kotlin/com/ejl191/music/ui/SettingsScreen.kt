@@ -118,6 +118,12 @@ fun PhoneScreen(s: Screen, actions: Actions) = PageOf {
                 MainButton("Start again", modifier = Modifier.padding(vertical = 10.dp), onClick = actions::wakeListener)
                 TextButton(actions::openAppInfo) { Text("Open app info") }
             }
+            p.pause?.let { pause ->
+                val clock = rememberClock(s.today)
+                fun at(t: Long) = "${clock.day(t).replace("Today", "today").replace("Yesterday", "yesterday")} at ${clock.time(t)}"
+                Text("Android paused Deco Music from ${at(pause.from)} until ${at(pause.to)}, so songs from then may be missing. If this happens again, open app info and set battery use to Unrestricted.", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Warning)
+                if (!p.stopped) TextButton(actions::openAppInfo) { Text("Open app info") }
+            }
             TextButton(actions::allowListening) { Text(if (p.stopped) "Open Android's settings" else "Turn off in Android's settings") }
         } else {
             Text("Android lets an app see what is playing only if you give it notification access.", style = MaterialTheme.typography.bodyMedium)
@@ -127,7 +133,8 @@ fun PhoneScreen(s: Screen, actions: Actions) = PageOf {
             Steps("Tap Allow access once, so that Android shows its warning, and close it.", "Open app info below, tap the three dots at the top right, and choose Allow restricted settings.", "Come back and tap Allow access again.")
             TextButton(actions::openAppInfo) { Text("Open app info") }
         }
-        Help("Deco Music looks only at the song, artist, album and length that a player shows. It does not read your notifications, and nothing it hears leaves the phone, except names it looks up at MusicBrainz and ListenBrainz.", Modifier.padding(top = 10.dp))
+        Help("Deco Music looks only at the song, artist, album and length that a player shows. It does not read your notifications, and nothing it hears leaves the phone, except names it looks up online.", Modifier.padding(top = 10.dp))
+        if (p.allowed) Help("Android lists it as an active app while this is on. That is what keeps Android from pausing it. Stopping it there also stops new plays from being added.", Modifier.padding(top = 8.dp))
     }
     Panel("Apps That Count") {
         val (known, others) = p.apps.partition { it.known }
