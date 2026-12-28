@@ -2,6 +2,8 @@ package com.ejl191.music
 
 import android.os.SystemClock
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.ejl191.music.core.*
@@ -194,6 +196,48 @@ class ScreensTest {
         tap("See David Bowie")
         shot("artist")
         assertEquals(2, screen.place.pages.size)
+    }
+
+    @Test fun `a song shows its cover and lyrics`() {
+        val page = Page.Detail(Shelf.SONGS, screen.library!!.entries(Shelf.SONGS).first { it.name == "Kyoto" }.key)
+        val cover = Sought.Found(Fixtures.picture.asImageBitmap())
+        fun sleeve(cover: Sought<ImageBitmap>, lyrics: Sought<Lyrics>) { screen = screen.copy(sleeve = Sleeve(page, cover, lyrics)); rule.waitForIdle() }
+        fun list() = rule.onNode(hasScrollToIndexAction())
+        actions.open(page)
+        show()
+        shot("song-looking")
+        sleeve(cover, Sought.Found(Fixtures.words))
+        rule.onNodeWithContentDescription("Cover of Punisher").assertExists()
+        shot("song-cover")
+        list().performScrollToNode(hasText("Show all lyrics"))
+        rule.onNodeWithText("Verse 5", substring = true).assertDoesNotExist()
+        shot("song-lyrics")
+        tap("Show all lyrics")
+        rule.onNodeWithText("Verse 5", substring = true).assertExists()
+        list().performScrollToNode(hasText("Show less"))
+        shot("song-lyrics-all")
+        sleeve(Sought.None, Sought.Found(Lyrics("")))
+        list().performScrollToNode(hasText("This song is an instrumental."))
+        sleeve(Sought.None, Sought.None)
+        rule.onNodeWithText("Nobody has added lyrics", substring = true).assertExists()
+        list().performScrollToIndex(0)
+        rule.onNodeWithText("No cover found").assertExists()
+        shot("song-none")
+        sleeve(Sought.Problem("There is no connection. Check it and try again."), Sought.Problem("There is no connection. Check it and try again."))
+        rule.onAllNodesWithText("Try again").onFirst().performClick()
+        assertEquals("look again", asked.last())
+        shot("song-problem")
+        // Each can be turned off.
+        go { it.copy(tab = Tab.SETTINGS, pages = emptyList()) }
+        reach("Lyrics").performClick()
+        shot("settings-pages")
+        actions.open(page)
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Lyrics").assertCountEquals(0)
+        rule.onAllNodesWithText("Try again").assertCountEquals(1)
+        actions.update { it.copy(covers = false) }
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Try again").assertCountEquals(0)
     }
 
     @Test fun `similar artists lead from one to the next`() {
@@ -397,6 +441,9 @@ class ScreensTest {
         shot("small-artists")
         actions.open(Page.Export)
         shot("small-export")
+        actions.back()
+        actions.open(Page.Detail(Shelf.SONGS, screen.library!!.entries(Shelf.SONGS).first { it.name == "Kyoto" }.key))
+        shot("small-song")
         actions.back()
         actions.open(Page.Similar("Big Thief", "4", "US indie rock band"))
         shot("small-similar")

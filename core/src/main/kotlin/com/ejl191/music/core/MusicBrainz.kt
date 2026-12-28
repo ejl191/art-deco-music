@@ -64,7 +64,34 @@ class MusicBrainz(private val http: Http, private val base: HttpUrl = "https://m
         }.toMap()
     }
 
+    /** IDs of the albums that [album] by [artist] can be, likeliest first. One ID stands for all editions of an album. */
+    suspend fun albums(artist: String, album: String, artistId: String?): List<String> {
+        val name = Titles.clean(album).replace(FORMAT, "")
+        val who = "artist:${quote(artist)}".let { if (artistId != null) "(arid:$artistId OR $it)" else it }
+        return search("release-group", "releasegroup:${quote(name)} AND $who")["release-groups"].list()
+            .filter { g -> Titles.fold(Titles.clean(g["title"].text().orEmpty())) == Titles.fold(name) && g["artist-credit"].list().any { it["artist"]["id"].text().let { id -> id != null && id == artistId } || sameName(it["name"].text().orEmpty(), artist) } }
+            .sortedBy(::oddness).mapNotNull { it["id"].text() }
+    }
+
+    /** IDs of the albums that [title] by [artist] is on, likeliest first. Those with a name like [album] come before the rest. */
+    suspend fun albumsWith(artist: String, title: String, album: String?): List<String> {
+        val song = Titles.fold(Titles.bare(title))
+        val near = album?.let { Titles.fold(Titles.clean(it)) }
+        fun isNear(g: JsonElement) = near != null && Titles.fold(g["title"].text().orEmpty()).let { it.isNotEmpty() && (it.startsWith(near) || near.startsWith(it)) }
+        val groups = search("recording", "recording:${quote(Titles.bare(title))} AND artist:${quote(artist)} AND status:official")["recordings"].list()
+            .filter { r -> Titles.fold(Titles.bare(r["title"].text().orEmpty())) == song && r["artist-credit"].list().any { sameName(it["name"].text().orEmpty(), artist) } }
+            .flatMap { it["releases"].list() }.mapNotNull { it["release-group"] }.filter { it["id"].text() != null }.groupBy { it["id"].text()!! }
+        return groups.entries.sortedWith(compareBy({ !isNear(it.value[0]) }, { oddness(it.value[0]) }, { -it.value.size })).map { it.key }
+    }
+
     companion object {
+        /** Apple Music ends titles this way. */
+        private val FORMAT = Regex(" - (Single|EP)$")
+        private fun sameName(a: String, b: String) = Titles.sameArtist(a, b) || Titles.fold(a) == Titles.fold(b)
+
+        /** Studio albums first, then EPs and singles, then collections, live albums and the like. */
+        private fun oddness(group: JsonElement): Int = (if (group["secondary-types"].list().isEmpty()) 0 else 10) + when (group["primary-type"].text()) { "Album" -> 0; "EP" -> 1; "Single" -> 2; else -> 3 }
+
         const val ARTISTS = 80
         const val NAMES = 8
         const val RECORDINGS = 80

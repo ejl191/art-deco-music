@@ -72,7 +72,7 @@ interface Actions {
     fun trends(period: Period) {}
     /** Leaves artists the person has already played out of similar ones. */
     fun newOnly(on: Boolean) {}
-    /** Asks for similar artists again after a problem. */
+    /** Asks again for what a page looks up, after a problem. */
     fun lookAgain() {}
     fun remove(play: Long, title: String) {}
     /** Plays a song, or whatever the player suggests by [artist] when [title] is empty. */

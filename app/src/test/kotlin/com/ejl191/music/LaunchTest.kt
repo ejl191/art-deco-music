@@ -29,10 +29,17 @@ class LaunchTest {
     @get:Rule val rule = createEmptyComposeRule()
     private val app get() = RuntimeEnvironment.getApplication() as MusicApp
     private val server = MockWebServer()
-    @Before fun start() { app.brainz = MusicBrainz(Http(retryDelays = emptyList()), server.url("/"), pause = 0) }
+    @Before fun start() {
+        val http = Http(retryDelays = emptyList())
+        app.brainz = MusicBrainz(http, server.url("/"), pause = 0)
+        app.covers = Covers(http, server.url("/covers/"))
+        app.lrcLib = LrcLib(http, server.url("/lyrics/"), pause = 0)
+    }
     @After fun stop() = server.shutdown()
 
     private fun await(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 15_000)
+    /** Waits for something that need not be on the screen. */
+    private fun settle(done: () -> Boolean) = rule.waitUntil(15_000) { rule.waitForIdle(); done() }
     private fun tab(tab: Tab) = rule.onNode(hasText(tab.label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
     private fun file(name: String, text: String) = Uri.fromFile(File(app.cacheDir, name).apply { writeText(text) })
     private val now = System.currentTimeMillis() / 1000
@@ -165,6 +172,59 @@ class LaunchTest {
             assertTrue("An answer is remembered", asked.isEmpty())
             app.history.removeEverything()
             assertNull("Removing everything takes the answers along", app.history.similar("air"))
+        }
+    }
+
+    @Test fun `a song's cover and lyrics are asked for once, and only when it is opened`() {
+        val asked = CopyOnWriteArrayList<String>()
+        var online = false
+        val picture = java.io.ByteArrayOutputStream().also { Fixtures.picture.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        fun group(id: String) = """{"id":"$id","title":"Moon Safari","primary-type":"Album","artist-credit":[{"name":"Air","artist":{"id":"a","name":"Air"}}]}"""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (!online) return MockResponse().setResponseCode(503)
+                val url = request.requestUrl!!
+                asked += url.encodedPath
+                return when (url.encodedPath) {
+                    "/release-group" -> MockResponse().setBody("""{"release-groups":[${group("bare")},${group("full")}]}""")
+                    "/recording" -> MockResponse().setBody("""{"recordings":[]}""")
+                    "/covers/release-group/full/front-500" -> MockResponse().setBody(okio.Buffer().write(picture))
+                    "/lyrics/search" -> MockResponse().setBody(if (url.queryParameter("track_name") == "Sexy Boy") """[{"trackName":"Sexy Boy","artistName":"Air","duration":298.0,"plainLyrics":"made-up words"}]""" else "[]")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        val first = listOf("/release-group", "/covers/release-group/bare/front-500", "/covers/release-group/full/front-500", "/lyrics/search")
+        app.history.read((Fixtures.HEAD + Fixtures.line(now - 60, "Air", "Sexy Boy", "Moon Safari") + Fixtures.line(now - 900, "Air", "Remember", "Moon Safari")).byteInputStream(), "a.csv", 1)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var model: MusicViewModel
+            scenario.onActivity { model = ViewModelProvider(it)[MusicViewModel::class.java] }
+            await("2 plays")
+            assertEquals(emptyList<String>(), asked)
+            rule.onNodeWithText("Sexy Boy").performClick()
+            await("The service is busy")
+            online = true
+            rule.onAllNodesWithText("Try again").onFirst().performClick()
+            rule.waitUntilAtLeastOneExists(hasContentDescription("Cover of Moon Safari"), 15_000)
+            settle { (model.sleeve.value?.lyrics as? Sought.Found)?.it == Lyrics("made-up words") }
+            assertEquals(first.sorted(), asked.sorted())
+            asked.clear()
+            // Another song from the album has the same cover.
+            rule.onNodeWithText("Back").performClick()
+            rule.onNodeWithText("Remember").performClick()
+            settle { model.sleeve.value?.lyrics == Sought.None }
+            rule.waitUntilAtLeastOneExists(hasContentDescription("Cover of Moon Safari"), 15_000)
+            assertEquals(listOf("/lyrics/search"), asked)
+            asked.clear()
+            // Everything is remembered, also that there is nothing.
+            for (title in listOf("Sexy Boy", "Remember")) {
+                rule.onNodeWithText("Back").performClick()
+                rule.onNodeWithText(title).performClick()
+                settle { model.sleeve.value.let { s -> s?.cover is Sought.Found && s.lyrics == if (title == "Remember") Sought.None else Sought.Found(Lyrics("made-up words")) } }
+            }
+            assertEquals(emptyList<String>(), asked)
+            model.removeEverything()
+            settle { !File(app.cacheDir, "liner").exists() }
         }
     }
 

@@ -23,7 +23,7 @@ import java.time.LocalDate
 data class Screen(
     val settings: Settings, val place: Place, val today: LocalDate, val library: Library? = null, val plays: PlaysList? = null, val artists: ShelfList? = null, val shelf: ShelfList? = null,
     val trends: Trends? = null, val about: About? = null, val alike: Alike? = null, val data: DataState = DataState(), val phone: PhoneState = PhoneState(), val reading: Reading = Reading(), val playing: Playing? = null,
-    val export: ExportState = ExportState(), val exportForm: ExportForm? = null,
+    val export: ExportState = ExportState(), val exportForm: ExportForm? = null, val sleeve: Sleeve? = null,
 ) {
     /** The list on the Artists or Library tab. */
     fun list(tab: Tab) = if (tab == Tab.ARTISTS) artists else shelf

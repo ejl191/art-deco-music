@@ -10,9 +10,15 @@ Every song you have played, in one list you can search, sort and filter. An art 
 | Artists | Everyone you have played. Search and filter them, and sort by plays, name, genre, first or last played, listening time or number of songs |
 | Library | The same plays added up by song, album or genre, sorted the same ways |
 | Trends | Plays over time, top artists, songs, albums and genres, busiest hours and weekdays, for any stretch of time |
-| Settings | Your files, phone listening, counting, the Listen button, lookups, colors |
+| Settings | Your files, phone listening, counting, the Listen button, song pages, lookups, colors |
 
 Tap anything for its own page: its plays over time, when you first and last heard it, the albums and songs that belong to it, and every play.
+
+### Album art and lyrics
+
+Open a song to see the cover of its album and its lyrics. Album pages show the cover too. Both are looked up when you open the page, then kept in the app's cache, so the page opens at once next time and works without a connection. Turn either off under Settings, Song Pages.
+
+Covers come from the [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive), which the Internet Archive and MusicBrainz run together. Lyrics come from [LRCLIB](https://lrclib.net/), a free service whose users write them down. Neither has everything, and lyrics can have mistakes. The covers and words belong to the artists, writers and labels, and none are part of this repository.
 
 ### Searching
 
@@ -85,6 +91,8 @@ Long-press the home screen, choose Widgets, then Deco Music. It shows your recen
 
 Your plays stay on the phone, apart from the backup Android makes to your Google account if you have that turned on. The app does not read your notifications. Artist names and song titles are sent to MusicBrainz to look up genres and lengths, without any date or anything about you, and you can turn that off. When you explore similar artists, the ID of that one artist is sent to ListenBrainz, or its name to MusicBrainz if the ID is not known yet. ListenBrainz hears nothing before you ask.
 
+When you open a song or album, its name, artist and album are sent to MusicBrainz to identify the album, the album's ID to the Cover Art Archive for the picture, and the song and artist to LRCLIB for the lyrics. You can turn each off. What they answer is kept in the app's cache, which is not part of the backup.
+
 When you export from last.fm, your last.fm name, your key and the dates are sent to last.fm, and nothing else. The key is kept in the app's own storage, so it is part of Android's backup too. It is not in the files the app saves.
 
 Plays noted by the phone exist nowhere else. Use Settings, Upload a CSV file, Save a copy now and then. The copy can be uploaded on a new phone.
@@ -96,9 +104,9 @@ Needs JDK 17 or later and the Android SDK (platform 36).
     ./gradlew :app:assembleRelease                      # app/build/outputs/apk/release
     ./gradlew :core:test :app:testDebugUnitTest         # screenshots in app/build/shots
 
-Set `LIVE=1` to also run the tests that call MusicBrainz, ListenBrainz and last.fm.
+Set `LIVE=1` to also run the tests that call MusicBrainz, ListenBrainz, last.fm, the Cover Art Archive and LRCLIB.
 
-`core` is plain Kotlin: files, titles, sorting, counting, the listening rule, MusicBrainz, ListenBrainz and last.fm. `app` is the Android UI, storage, the phone listener and the widget.
+`core` is plain Kotlin: files, titles, sorting, counting, the listening rule, MusicBrainz, ListenBrainz, last.fm, covers and lyrics. `app` is the Android UI, storage, the phone listener and the widget.
 
 `core/src/main/resources/genres.txt` is the list of genres MusicBrainz recognizes, from `https://musicbrainz.org/ws/2/genre/all?fmt=txt`. MusicBrainz's core data, such as names and lengths, is in the public domain. Its tags, which the genres of an artist come from, are shared under CC BY-NC-SA 3.0, so this app has to stay non-commercial. ListenBrainz's data is in the public domain.
 

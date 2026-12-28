@@ -5,9 +5,11 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.work.Configuration
+import com.ejl191.music.core.Covers
 import com.ejl191.music.core.Http
 import com.ejl191.music.core.LastFm
 import com.ejl191.music.core.ListenBrainz
+import com.ejl191.music.core.LrcLib
 import com.ejl191.music.core.MusicBrainz
 import com.ejl191.music.core.Sound
 import com.ejl191.music.core.UnreadableFile
@@ -44,6 +46,9 @@ class MusicApp : Application(), Configuration.Provider {
     }
 
     internal var lastFm = LastFm(Http())
+    internal var lrcLib = LrcLib(Http(retryDelays = listOf(2_000, 4_000)))
+    internal var covers = Covers(Http(retryDelays = listOf(2_000, 4_000)))
+    val liner by lazy { Liner(this) }
     val exporter by lazy { Exporter(this) }
 
     /** Reads a file of plays. The outcome is in [reading]. */

@@ -27,6 +27,9 @@ data class Settings(
     val listenIn: ListenIn = ListenIn.SPOTIFY,
     /** Look up genres and lengths online. */
     val lookUp: Boolean = true,
+    /** Look up what a song's page shows when it is opened. */
+    val covers: Boolean = true,
+    val lyrics: Boolean = true,
     /** Which apps count, where the person has chosen. Other apps count if they are known music players. */
     val apps: Map<String, Boolean> = emptyMap(),
 ) {

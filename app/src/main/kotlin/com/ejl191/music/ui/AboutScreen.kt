@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.ejl191.music.About
 import com.ejl191.music.Actions
 import com.ejl191.music.Page
+import com.ejl191.music.Sought
 import com.ejl191.music.core.Row as Line
 import com.ejl191.music.core.Shelf
 import com.ejl191.music.plays
@@ -25,10 +26,12 @@ fun AboutScreen(a: About, s: Screen, actions: Actions) {
     val clock = rememberClock(s.today)
     val entry = a.row.entry
     val song = entry.shelf == Shelf.SONGS
+    val sleeve = s.sleeve?.takeIf { it.of.shelf == entry.shelf && it.of.key == entry.key }
     var every by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         fun part(content: @Composable () -> Unit) = item { Box(Modifier.padding(bottom = 16.dp)) { content() } }
         part { PageTitle(a.row.name(), entry.artist, actions::back) }
+        if (s.settings.covers && (song || entry.shelf == Shelf.ALBUMS)) part { Cover(sleeve?.cover ?: Sought.Looking, (if (song) a.albums.firstOrNull()?.name() else null) ?: a.row.name(), actions::lookAgain) }
         if (song) part { ListenButton(entry.name, entry.artist.orEmpty(), s, actions) }
         if (entry.shelf == Shelf.ARTISTS) part { MainButton("Explore similar artists") { actions.open(Page.Similar(entry.name)) } }
         part {
@@ -43,6 +46,7 @@ fun AboutScreen(a: About, s: Screen, actions: Actions) {
                 if (entry.shelf == Shelf.SONGS || entry.shelf == Shelf.ALBUMS) TextButton({ actions.open(Page.Detail(Shelf.ARTISTS, a.library.artists[entry.artistIndex].key)) }) { Text("See ${entry.artist}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
+        if (song && s.settings.lyrics) part { LyricsPanel(sleeve?.lyrics ?: Sought.Looking, actions::lookAgain) }
         if (a.row.plays > 1) part { Panel("Plays Over Time") { PlaysChart(a.summary, clock) } }
         if (a.artists.isNotEmpty()) part { Part("Artists", a.artists, actions) }
         if (a.songs.isNotEmpty()) part { Part("Songs", a.songs, actions) }

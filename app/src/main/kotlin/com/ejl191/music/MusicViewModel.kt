@@ -2,12 +2,15 @@ package com.ejl191.music
 
 import android.app.Application
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ejl191.music.core.*
 import com.ejl191.music.core.Period
+import com.ejl191.music.ui.Sleeve
 import com.ejl191.music.widget.MusicWidget
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -118,6 +121,30 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
         a?.let { Alike(it.page, it.artists?.let { found -> Explorer.match(found, l, withContext(io) { history.artistNames() }, t) }, it.problem) }
     }.kept()
 
+    // Covers and lyrics
+
+    /** [cover] and [lyrics] are what to look for. */
+    private data class Wish(val page: Page.Detail, val work: Work, val cover: Boolean, val lyrics: Boolean)
+    private fun wish(a: About, covers: Boolean, lyrics: Boolean): Wish? {
+        val e = a.row.entry
+        val song = e.shelf == Shelf.SONGS
+        if (!song && e.shelf != Shelf.ALBUMS) return null
+        return Wish(Page.Detail(e.shelf, e.key), Work(e.artist.orEmpty(), if (song) a.albums.firstOrNull()?.entry?.name else e.name, if (song) e.name else a.songs.firstOrNull()?.entry?.name, e.lengthMs), covers, lyrics && song)
+    }
+    private fun <T : Any> seek(wanted: Boolean, find: suspend () -> T?): Flow<Sought<T>?> = flow {
+        if (!wanted) { emit(null); return@flow }
+        emit(Sought.Looking)
+        emit(try { withContext(io) { find() }?.let { Sought.Found(it) } ?: Sought.None } catch (e: IOException) { Sought.Problem(Explorer.explain(e)) })
+    }
+    val sleeve: StateFlow<Sleeve?> = combine(
+        // A length that is learned while the page is open is no reason to start over.
+        combine(about, settings) { a, s -> a?.let { wish(it, s.covers, s.lyrics) } }.distinctUntilChanged { a, b -> a?.copy(work = a.work.copy(lengthMs = 0)) == b?.copy(work = b.work.copy(lengthMs = 0)) }, asks,
+    ) { w, _ -> w }.transformLatest { w ->
+        if (w == null) emit(null) else emitAll(combine(
+            seek(w.cover) { music.liner.cover(w.work)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }, seek(w.lyrics) { music.liner.lyrics(w.work) },
+        ) { cover, lyrics -> Sleeve(w.page, cover, lyrics) })
+    }.kept()
+
     val data: StateFlow<DataState> = history.changes.mapLatest { withContext(io) { DataState(history.count(), history.uploads(), history.toLookUp()) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DataState())
 
@@ -162,7 +189,7 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     fun read(file: Uri) = music.read(file)
     override fun clearReading() { if (!reading.value.busy) music.reading.value = Reading() }
     override fun removeUpload(upload: Upload) { save { history.removeUpload(upload.id); redraw(); say("Removed ${plays(upload.plays)}") } }
-    override fun removeEverything() { save { history.removeEverything(); redraw(); say("Removed every play") }; clearReading() }
+    override fun removeEverything() { save { history.removeEverything(); music.liner.clear(); redraw(); say("Removed every play") }; clearReading() }
 
     // Exporting from last.fm
 

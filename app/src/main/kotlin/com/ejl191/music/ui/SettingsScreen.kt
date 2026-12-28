@@ -29,6 +29,11 @@ fun SettingsScreen(s: Screen, actions: Actions) = PageOf {
         SwitchRow("Count versions together", s.settings.merge, detail = "Remasters, mono and stereo mixes and deluxe editions count as one song. Live versions, remixes and covers stay separate.") { on -> actions.update { it.copy(merge = on) } }
     }
     Panel("Listen Button") { Chips(ListenIn.entries, s.settings.listenIn, { it.label }) { where -> actions.update { it.copy(listenIn = where) } } }
+    Panel("Song Pages") {
+        SwitchRow("Album art", s.settings.covers) { on -> actions.update { it.copy(covers = on) } }
+        SwitchRow("Lyrics", s.settings.lyrics) { on -> actions.update { it.copy(lyrics = on) } }
+        Help("These are looked up when you open a song or album, then kept for next time. Only the artist, album and song are sent, to MusicBrainz, the Cover Art Archive and LRCLIB.")
+    }
     Panel("Genres and Lengths") {
         SwitchRow("Look these up", s.settings.lookUp) { on -> actions.update { it.copy(lookUp = on) } }
         Help("Your file has no genres or song lengths, so they come from MusicBrainz, a free music database. Only artist names and song titles are sent, never when you played them.")
@@ -152,6 +157,14 @@ fun SourcesScreen(actions: Actions) = PageOf {
         Text("From ListenBrainz, a free service by the makers of MusicBrainz where people share what they play. The app sorts its answer so that artists everyone plays do not crowd out the closer ones. It is asked only when you explore similar artists, and is told only which artist that is. Its data is in the public domain.", style = MaterialTheme.typography.bodyMedium)
         TextButton({ actions.web("https://listenbrainz.org/") }) { Text("listenbrainz.org") }
     }
+    Panel("Album Art") {
+        Text("From the Cover Art Archive, which the Internet Archive and MusicBrainz run together. The covers belong to the artists and labels.", style = MaterialTheme.typography.bodyMedium)
+        TextButton({ actions.web("https://coverartarchive.org/") }) { Text("coverartarchive.org") }
+    }
+    Panel("Lyrics") {
+        Text("From LRCLIB, a free service whose users write lyrics down. The words belong to those who wrote the songs.", style = MaterialTheme.typography.bodyMedium)
+        TextButton({ actions.web("https://lrclib.net/") }) { Text("lrclib.net") }
+    }
     Panel("Fonts") { Text("Limelight, Poiret One and Josefin Sans, under the SIL Open Font License.", style = MaterialTheme.typography.bodyMedium) }
-    Help("Deco Music is not affiliated with last.fm, Spotify, YouTube, MusicBrainz or ListenBrainz.")
+    Help("Deco Music is not affiliated with last.fm, Spotify, YouTube, MusicBrainz, ListenBrainz, the Internet Archive or LRCLIB.")
 }

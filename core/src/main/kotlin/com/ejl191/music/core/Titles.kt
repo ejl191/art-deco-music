@@ -70,6 +70,13 @@ object Titles {
         return albumArtist?.trim()?.takeIf { it.isNotEmpty() && sameArtist(it, full) } ?: full
     }
 
+    private val GUEST_LABEL = Regex("""\s*[(\[](?:feat|ft|featuring|with)\b[^()\[\]]*[)\]]|\s+(?:feat|ft|featuring)\b\.?\s.*$""", RegexOption.IGNORE_CASE)
+    /** The title without packaging labels and without guests, which sources write in different ways. */
+    fun bare(title: String): String = clean(title).let { t -> t.replace(GUEST_LABEL, "").trim().ifEmpty { t } }
+
+    /** The first artist where several are listed. This also cuts names such as "Tyler, The Creator", so compare what it finds with the full name. */
+    fun lead(artist: String): String = GUESTS.mapNotNull { artist.indexOf(it, 1, ignoreCase = true).takeIf { i -> i > 0 } }.minOrNull()?.let { artist.take(it).trim() } ?: artist
+
     private val LETTERS = mapOf('ø' to "o", 'æ' to "ae", 'œ' to "oe", 'ł' to "l", 'đ' to "d", 'ð' to "d", 'þ' to "th", 'ß' to "ss", 'ı' to "i")
 
     /** Lowercase letters and digits only, without accents. "Beyoncé" and "beyonce" fold alike, and so do "Don't" and "dont". */

@@ -56,6 +56,19 @@ object Fixtures {
         Similar("7", "Japanese Breakfast", "US musician Michelle Zauner"), Similar("8", "Mitski"), Similar("9", "Angel Olsen"), Similar("10", "Sigur Rós"), Similar("11", "Alvvays"), Similar("12", "Weyes Blood"), Similar("13", "Snail Mail"), Similar("14", "Julien Baker"),
     )
 
+    /** Made-up words, not from any song. */
+    val words = Lyrics((1..5).joinToString("\n\n") { "Verse $it opens like a door\nOn a lamp and a polished floor\nThe band is tuning, the hour is late\nAnd every coat has a velvet weight" })
+    /** A made-up cover. */
+    val picture: android.graphics.Bitmap by lazy {
+        android.graphics.Bitmap.createBitmap(500, 500, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            val c = android.graphics.Canvas(this)
+            c.drawColor(0xFF2A6F6B.toInt())
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            for (i in 6 downTo 1) { p.color = if (i % 2 == 0) 0xFFE8B45A.toInt() else 0xFFC4502F.toInt(); c.drawCircle(250f, 330f, i * 34f, p) }
+            p.color = 0xFF14302E.toInt(); c.drawRect(0f, 330f, 500f, 500f, p)
+        }
+    }
+
     /** Works out what each screen shows, as the view model does. */
     fun screen(place: Place, base: Screen = Screen(Settings(), place, today), l: Library = library): Screen {
         val detail = place.pages.lastOrNull { it is Page.Detail } as Page.Detail?
