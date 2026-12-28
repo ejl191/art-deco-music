@@ -33,6 +33,10 @@ fun SettingsScreen(s: Screen, actions: Actions) = PageOf {
         SwitchRow("Album art", s.settings.covers) { on -> actions.update { it.copy(covers = on) } }
         SwitchRow("Lyrics", s.settings.lyrics) { on -> actions.update { it.copy(lyrics = on) } }
         Help("These are looked up when you open a song or album, then kept for next time. Only the artist, album and song are sent, to MusicBrainz, the Cover Art Archive and LRCLIB.")
+        if (s.settings.lyrics) {
+            SwitchRow("Lyrics of every song", s.settings.gatherAll, Modifier.padding(top = 8.dp), detail = "Fetches them ahead of time, so that you can search them. This sends the artist and title of every song to LRCLIB and takes about 3 MB for 1,000 songs.") { on -> actions.update { it.copy(gatherAll = on) } }
+            s.covered?.takeIf { it.all > 0 && s.settings.gatherAll }?.let { c -> Column(Modifier.padding(top = 8.dp)) { Progress("Lyrics", c.asked, c.all, "songs") } }
+        }
     }
     Panel("Genres and Lengths") {
         SwitchRow("Look these up", s.settings.lookUp) { on -> actions.update { it.copy(lookUp = on) } }
@@ -162,7 +166,7 @@ fun SourcesScreen(actions: Actions) = PageOf {
         TextButton({ actions.web("https://coverartarchive.org/") }) { Text("coverartarchive.org") }
     }
     Panel("Lyrics") {
-        Text("From LRCLIB, a free service whose users write lyrics down. The words belong to those who wrote the songs.", style = MaterialTheme.typography.bodyMedium)
+        Text("From LRCLIB, a free service whose users write lyrics down. Searching them happens on this phone, and what you type is not sent anywhere. The words belong to those who wrote the songs.", style = MaterialTheme.typography.bodyMedium)
         TextButton({ actions.web("https://lrclib.net/") }) { Text("lrclib.net") }
     }
     Panel("Fonts") { Text("Limelight, Poiret One and Josefin Sans, under the SIL Open Font License.", style = MaterialTheme.typography.bodyMedium) }

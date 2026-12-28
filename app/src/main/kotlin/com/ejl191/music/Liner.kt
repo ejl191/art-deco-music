@@ -19,8 +19,9 @@ sealed interface Sought<out T> {
 }
 
 /**
- * What a record sleeve holds: the cover and the lyrics. Asked for only when a song or album is opened, then kept in the
- * app's cache so that it opens at once next time. Android leaves the cache out of backups and clears it when space runs low.
+ * What a record sleeve holds: the cover and the lyrics. Covers are asked for only when a song or album is opened, then kept in
+ * the app's cache so that it opens at once next time. Android leaves the cache out of backups and clears it when space runs low.
+ * Lyrics are kept in [Words].
  * Call from a background thread.
  */
 class Liner(private val app: MusicApp) {
@@ -33,9 +34,14 @@ class Liner(private val app: MusicApp) {
             ?: w.song?.let { s -> first(asking { app.brainz.albumsWith(w.artist, s, w.album) }).firstNotNullOfOrNull { app.covers.front(it) } }
     }
 
-    suspend fun lyrics(w: Work): Lyrics? = kept("lyrics", w.artist, w.song!!) { app.lrcLib.lyrics(w.artist, w.song, w.lengthMs)?.text?.encodeToByteArray() }?.let { Lyrics(it.decodeToString()) }
+    suspend fun lyrics(w: Work): Lyrics? {
+        val now = System.currentTimeMillis()
+        val key = Words.key(w.artist, w.song!!)
+        app.words[key]?.let { if (it.lyrics != null || now - it.time < TWO_WEEKS) return it.lyrics }
+        return app.lrcLib.lyrics(w.artist, w.song, w.lengthMs).also { runCatching { app.words.put(key, it, now) } } // A phone without space still shows what it found.
+    }
 
-    fun clear() { folder.deleteRecursively() }
+    fun clear() { folder.deleteRecursively(); app.words.clear() }
 
     /** A name made only of signs cannot be searched for. */
     private inline fun asking(ask: () -> List<String>) = try { ask() } catch (e: HttpException) { if (e.code == 400) emptyList() else throw e }

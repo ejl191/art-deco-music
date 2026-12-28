@@ -30,9 +30,12 @@ data class Settings(
     /** Look up what a song's page shows when it is opened. */
     val covers: Boolean = true,
     val lyrics: Boolean = true,
+    /** Fetch the lyrics of every song in the background, so that they can be searched. */
+    val gatherAll: Boolean = true,
     /** Which apps count, where the person has chosen. Other apps count if they are known music players. */
     val apps: Map<String, Boolean> = emptyMap(),
 ) {
+    val gather get() = lyrics && gatherAll
     fun counts(app: String) = apps[app] ?: (app in Ear.PLAYERS)
 }
 
@@ -210,6 +213,11 @@ class History(context: Context) {
     fun songsToLookUp(limit: Int): List<Pair<MusicBrainz.Wanted, Boolean>> = all(
         "SELECT s.id, a.name, s.title, s.mbid, s.looked FROM song s JOIN artist a ON a.id = s.artist JOIN play p ON p.song = s.id WHERE s.length = 0 AND s.looked < 2 AND p.gone = 0 GROUP BY s.id ORDER BY COUNT(*) DESC LIMIT $limit",
     ) { MusicBrainz.Wanted(it.getInt(0), it.getString(1), it.getString(2), it.getString(3)) to (it.getInt(4) == 1) }
+
+    /** Every song, most played first. */
+    fun songsByPlays(): List<Work> = all(
+        "SELECT a.name, s.title, s.length FROM song s JOIN artist a ON a.id = s.artist JOIN play p ON p.song = s.id WHERE p.gone = 0 GROUP BY s.id ORDER BY COUNT(*) DESC",
+    ) { Work(it.getString(0), null, it.getString(1), it.getInt(2)) }
 
     fun learnedArtists(asked: List<MusicBrainz.Wanted>, found: Map<Int, MusicBrainz.Found>) = saving {
         for (a in asked) found[a.id]?.let { db.execSQL("UPDATE artist SET genres = ?, mbid = ?, looked = 2 WHERE id = ${a.id}", arrayOf<Any?>(it.genres.joinToString("\n"), it.mbid)) } ?: missed("artist", a)

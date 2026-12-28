@@ -21,7 +21,24 @@ class SleeveTest {
     private fun entry(title: String, artist: String, seconds: Int?, plain: String? = null, synced: String? = null, instrumental: Boolean = false) =
         """{"id":1,"name":"$title","trackName":"$title","artistName":"$artist","albumName":"x","duration":${seconds?.let { "$it.0" }},"instrumental":$instrumental,"plainLyrics":${plain?.let { "\"$it\"" }},"syncedLyrics":${synced?.let { "\"$it\"" }}}"""
 
+    private val unknown = """{"message":"Failed to find specified track","name":"TrackNotFound","statusCode":404}"""
+
+    @Test fun `one question is enough when the service knows the song by that name`() = runBlocking {
+        answer(entry("Paper Lantern", "The Example", 200, "a lamp on the stair"))
+        assertEquals(Lyrics("a lamp on the stair"), lrc.lyrics("The Example", "Paper Lantern - 2011 Remaster", 0))
+        assertEquals("/api/get", server.takeRequest().requestUrl!!.encodedPath)
+        // Something else by that name is not believed.
+        answer(entry("Paper Lantern", "Somebody Else", 200, "wrong singer"))
+        answer("[]")
+        assertNull(lrc.lyrics("The Example", "Paper Lantern", 0))
+        // One recording may be marked as an instrumental while another has words.
+        answer(entry("Paper Lantern", "The Example", 200, instrumental = true))
+        answer("[${entry("Paper Lantern", "The Example", 200, "a lamp on the stair")}]")
+        assertEquals("a lamp on the stair", lrc.lyrics("The Example", "Paper Lantern", 0)!!.text)
+    }
+
     @Test fun `the recording closest to the one played gives the words`() = runBlocking {
+        answer(unknown, 404)
         answer("[" + listOf(
             entry("Paper Lantern", "Somebody Else", 200, "wrong singer"),
             entry("Paper Lantern (Live)", "The Example", 200, "wrong performance"),
@@ -30,6 +47,7 @@ class SleeveTest {
             entry("Paper Lantern", "The Example", 200, instrumental = true),
         ).joinToString() + "]")
         assertEquals(Lyrics("a lamp on the stair\n\nand a moth in the air"), lrc.lyrics("The Example", "Paper Lantern (feat. A Guest) - Mono", 200_000))
+        server.takeRequest()
         val request = server.takeRequest()
         assertEquals("DecoMusic/1.0 (Android; personal listening history; https://github.com/ejl191/art-deco-music)", request.getHeader("User-Agent"))
         val asked = request.requestUrl!!
@@ -37,18 +55,22 @@ class SleeveTest {
     }
 
     @Test fun `times are left out, and instrumentals and missing songs are told apart`() = runBlocking {
+        answer(unknown, 404)
         answer("[${entry("Tin Boat", "Björk", null, synced = "[ar:Bjork]\\n[00:12.30] a <00:12.90> tin boat\\n[00:15.00]\\n[00:18.12][01:18.12] goes round")}]")
         assertEquals("a tin boat\n\ngoes round", lrc.lyrics("Bjork", "Tin Boat", 0)!!.text)
+        answer(entry("Tin Boat", "Björk", 90, instrumental = true))
         answer("[${entry("Tin Boat", "Björk", 90, instrumental = true)}]")
         assertEquals(Lyrics(""), lrc.lyrics("Björk", "Tin Boat", 0))
+        answer(unknown, 404)
         answer("[]")
         assertNull(lrc.lyrics("Björk", "Tin Boat", 0))
-        assertEquals(3, server.requestCount)
+        assertEquals(6, server.requestCount)
         // With guests in the artist, the first artist alone is tried too.
+        answer(unknown, 404)
         answer("[]")
         answer("[${entry("Tin Boat", "The Example feat. A Guest", 90, "round")}]")
         assertEquals("round", lrc.lyrics("The Example, A Guest", "Tin Boat", 0)!!.text)
-        repeat(4) { server.takeRequest() }
+        repeat(8) { server.takeRequest() }
         assertEquals("The Example", server.takeRequest().requestUrl!!.queryParameter("artist_name"))
     }
 
@@ -90,9 +112,9 @@ class SleeveTest {
     @Test fun `a service that asks for quiet gets it`() = runBlocking {
         fun busy(seconds: Int) = server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "$seconds").setBody("{}"))
         busy(1)
-        answer("[]")
+        answer(entry("Tin Boat", "The Example", 90, "round"))
         val began = System.nanoTime()
-        assertNull(lrc.lyrics("The Example", "Tin Boat", 0))
+        assertNotNull(lrc.lyrics("The Example", "Tin Boat", 0))
         assertTrue("Waits as long as it was asked to", System.nanoTime() - began >= 1_000_000_000)
         busy(60)
         repeat(3) { assertEquals(429, assertThrows(HttpException::class.java) { runBlocking { lrc.lyrics("The Example", "Tin Boat", 0) } }.code) }

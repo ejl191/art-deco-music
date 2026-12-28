@@ -23,7 +23,7 @@ import java.time.LocalDate
 data class Screen(
     val settings: Settings, val place: Place, val today: LocalDate, val library: Library? = null, val plays: PlaysList? = null, val artists: ShelfList? = null, val shelf: ShelfList? = null,
     val trends: Trends? = null, val about: About? = null, val alike: Alike? = null, val data: DataState = DataState(), val phone: PhoneState = PhoneState(), val reading: Reading = Reading(), val playing: Playing? = null,
-    val export: ExportState = ExportState(), val exportForm: ExportForm? = null, val sleeve: Sleeve? = null,
+    val export: ExportState = ExportState(), val exportForm: ExportForm? = null, val sleeve: Sleeve? = null, val covered: Covered? = null, val hits: Hits? = null,
 ) {
     /** The list on the Artists or Library tab. */
     fun list(tab: Tab) = if (tab == Tab.ARTISTS) artists else shelf
@@ -84,6 +84,7 @@ fun HomeScreen(s: Screen, notice: Notice?, onNoticeShown: (Notice) -> Unit, acti
                         if (about != null) AboutScreen(about, s, actions) else if (s.library != null && s.library.find(page.shelf, page.key) == null) Gone(actions) else Waiting()
                     }
                     is Page.Similar -> SimilarScreen(page, s, actions)
+                    Page.Lyrics -> LyricsScreen(s, actions)
                     is Page.Filters -> FilterScreen(page.tab, s, actions)
                     is Page.Sorting -> SortScreen(page.tab, s, actions)
                     Page.Files -> FilesScreen(s, actions)

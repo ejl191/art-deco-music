@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -94,14 +96,16 @@ fun Confirm(title: String, text: String, yes: String, onYes: () -> Unit, onDone:
     shape = MaterialTheme.shapes.extraSmall, containerColor = Deco.Panel, titleContentColor = Deco.Accent, textContentColor = Deco.Ink,
 )
 
-/** Search box. The text is the person's until [cleared] changes, which starts it over with [text]. */
+/** Search box, ready for typing at once with [focus]. The text is the person's until [cleared] changes, which starts it over with [text]. */
 @Composable
-fun SearchBox(text: String, cleared: Int, hint: String, onText: (String) -> Unit, onClear: () -> Unit) {
+fun SearchBox(text: String, cleared: Int, hint: String, focus: Boolean = false, onText: (String) -> Unit, onClear: () -> Unit) {
+    val box = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (focus) box.requestFocus() }
     var typed by rememberSaveable(cleared) { mutableStateOf(text) }
-    val focus = LocalFocusManager.current
+    val keys = LocalFocusManager.current
     OutlinedTextField(
-        typed, { typed = it; onText(it) }, Modifier.fillMaxWidth(), placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true, shape = MaterialTheme.shapes.extraSmall,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { focus.clearFocus() },
+        typed, { typed = it; onText(it) }, Modifier.fillMaxWidth().focusRequester(box), placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true, shape = MaterialTheme.shapes.extraSmall,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { keys.clearFocus() },
         trailingIcon = if (typed.isEmpty()) null else ({ TextButton(onClear, Modifier.semantics { contentDescription = "Clear the search" }) { Text("Clear") } }),
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Deco.Panel, unfocusedContainerColor = Deco.Panel),
     )

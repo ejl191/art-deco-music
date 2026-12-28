@@ -49,6 +49,7 @@ class MusicApp : Application(), Configuration.Provider {
     internal var lrcLib = LrcLib(Http(retryDelays = listOf(2_000, 4_000)))
     internal var covers = Covers(Http(retryDelays = listOf(2_000, 4_000)))
     val liner by lazy { Liner(this) }
+    val words by lazy { Words(this) }
     val exporter by lazy { Exporter(this) }
 
     /** Reads a file of plays. The outcome is in [reading]. */
@@ -71,7 +72,7 @@ class MusicApp : Application(), Configuration.Provider {
             } catch (e: Exception) {
                 Reading(message = "The file could not be read. Nothing was added. Check that the phone has free space, then choose it again.", failed = true)
             }
-            if (!reading.value.failed) { LookUp.start(this@MusicApp); MusicWidget.redrawAll(this@MusicApp) }
+            if (!reading.value.failed) { LookUp.start(this@MusicApp); Gather.start(this@MusicApp); MusicWidget.redrawAll(this@MusicApp) }
         }
     }
 

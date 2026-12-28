@@ -111,6 +111,7 @@ class Listener : NotificationListenerService() {
             app.history.heard(sound, started, listened)
             MusicWidget.redrawAll(app)
             LookUp.start(app)
+            Gather.start(app)
         }
     }
 

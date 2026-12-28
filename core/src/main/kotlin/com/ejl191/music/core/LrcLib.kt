@@ -19,13 +19,17 @@ class LrcLib(private val http: Http, private val base: HttpUrl = "https://lrclib
 
     /** The lyrics of [title] by [artist], or null when nobody has added them. [lengthMs], or 0, helps to choose between recordings. */
     suspend fun lyrics(artist: String, title: String, lengthMs: Int): Lyrics? {
+        // Asking for one song is far lighter than searching, and answers most of the time.
+        val first = try { choose(listOf(ask("get", artist, title)), artist, title, 0) } catch (e: HttpException) { if (e.code == 404 || e.code == 400) null else throw e }
+        if (first != null && first.text.isNotEmpty()) return first
         // The search wants every word it is given, so guests are left out of the title, and out of the artist if that finds nothing.
-        for (who in listOf(artist, Titles.lead(artist)).distinct()) {
-            pace.turn()
-            val found = http.json(base.newBuilder().addPathSegment("search").addQueryParameter("track_name", Titles.bare(title)).addQueryParameter("artist_name", who).build(), page = PAGE).list()
-            choose(found, who, title, lengthMs)?.let { return it }
-        }
-        return null
+        for (who in listOf(artist, Titles.lead(artist)).distinct()) choose(ask("search", who, title).list(), who, title, lengthMs)?.let { return it }
+        return first
+    }
+
+    private suspend fun ask(how: String, artist: String, title: String): JsonElement {
+        pace.turn()
+        return http.json(base.newBuilder().addPathSegment(how).addQueryParameter("track_name", Titles.bare(title)).addQueryParameter("artist_name", artist).build(), page = PAGE)
     }
 
     companion object {

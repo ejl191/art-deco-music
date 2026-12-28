@@ -14,6 +14,8 @@ sealed interface Page {
     @Serializable data class Detail(val shelf: Shelf, val key: String) : Page
     /** Artists similar to one. [mbid] is MusicBrainz's ID, given only when the artist is not in the library, and [about] a few words on them. */
     @Serializable data class Similar(val name: String, val mbid: String? = null, val about: String = "") : Page
+    /** Songs that have a phrase in their lyrics. */
+    @Serializable data object Lyrics : Page
     /** Dates and genre for the list on [tab]. */
     @Serializable data class Filters(val tab: Tab) : Page
     /** Fields to sort the list on [tab] by. */
@@ -48,6 +50,11 @@ class Trends(val library: Library, val period: Period, val summary: Summary, val
 /** One song, artist, album or genre. */
 class About(val library: Library, val row: Row, val summary: Summary, val versions: List<Pair<String, Int>>, val songs: List<Row>, val albums: List<Row>, val artists: List<Row>, val plays: IntArray)
 
+/** A song with [line], which the person may have been looking for. */
+class Hit(val row: Row, val line: String)
+/** Songs with [phrase] in their lyrics. [exact] ones have it word for word, [near] ones almost. [count] is how many have it word for word, which can be more than are listed. */
+class Hits(val phrase: String, val count: Int, val exact: List<Hit>, val near: List<Hit>)
+
 /** What the settings pages say about the phone. */
 data class PhoneState(val allowed: Boolean = false, val connected: Boolean = false, /** Android does not listen, even when asked to. */ val stopped: Boolean = false, val apps: List<PlayerApp> = emptyList())
 /** An app that plays things. [known] when it is a music player this app recognizes. */
@@ -74,6 +81,9 @@ interface Actions {
     fun newOnly(on: Boolean) {}
     /** Asks again for what a page looks up, after a problem. */
     fun lookAgain() {}
+    /** Opens the search for lyrics, with [phrase] if it is not blank. */
+    fun searchLyrics(phrase: String) {}
+    fun phrase(change: (View) -> View) {}
     fun remove(play: Long, title: String) {}
     /** Plays a song, or whatever the player suggests by [artist] when [title] is empty. */
     fun listen(title: String, artist: String) {}

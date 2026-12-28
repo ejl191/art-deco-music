@@ -44,10 +44,11 @@ fun WelcomeScreen(s: Screen, actions: Actions) = Column(Modifier.fillMaxSize().v
 
 /** The search box, the sort menu and the filter button over a list. */
 @Composable
-private fun Controls(tab: Tab, view: View, hint: String, order: Order, options: List<Sort>, onOrder: (Order) -> Unit, summary: String, actions: Actions) {
-    SearchBox(view.text, view.cleared, hint, { t -> actions.change(tab) { it.copy(text = t) } }) { actions.change(tab) { it.copy(text = "", cleared = it.cleared + 1) } }
+private fun Controls(tab: Tab, view: View, hint: String, order: Order, options: List<Sort>, onOrder: (Order) -> Unit, summary: String, lyrics: Boolean, actions: Actions) {
+    SearchBox(view.text, view.cleared, hint, onText = { t -> actions.change(tab) { it.copy(text = t) } }) { actions.change(tab) { it.copy(text = "", cleared = it.cleared + 1) } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { SortButton(order, options, { actions.open(Page.Sorting(tab)) }, onOrder) }
+        if (lyrics) TextButton({ actions.searchLyrics(view.text) }, Modifier.semantics { contentDescription = "Search lyrics" }) { Text("Lyrics") }
         TextButton({ actions.open(Page.Filters(tab)) }, Modifier.semantics { contentDescription = "Filter by date or genre" }) { Text("Filter") }
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -61,9 +62,10 @@ private fun Controls(tab: Tab, view: View, hint: String, order: Order, options: 
 }
 
 @Composable
-private fun Nothing(view: View) = Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Nothing(view: View, s: Screen, actions: Actions) = Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     Text("Nothing matches", style = MaterialTheme.typography.titleMedium, color = Deco.Accent)
     Help(if (view.narrowed) "Try fewer words, or clear the filter." else "Try fewer words, or part of a word.", Modifier.padding(top = 6.dp))
+    if (s.settings.lyrics && view.text.isNotBlank()) TextButton({ actions.searchLyrics(view.text) }, Modifier.padding(top = 10.dp)) { Text("Look for this in lyrics", textAlign = TextAlign.Center) }
 }
 
 /** Every play. */
@@ -75,7 +77,7 @@ fun PlaysScreen(p: PlaysList, s: Screen, actions: Actions) = Column(Modifier.fil
     val order = s.place.order
     Controls(
         Tab.PLAYS, s.place.plays, "Search songs, artists, albums", order, Sort.forPlays, actions::order,
-        if (p.plays.size == all) plays(all) else "${number(p.plays.size)} of ${plays(all)}", actions,
+        if (p.plays.size == all) plays(all) else "${number(p.plays.size)} of ${plays(all)}", s.settings.lyrics, actions,
     )
     val list = rememberLazyListState()
     // A new order or search starts from the top. New plays do not move the list.
@@ -90,7 +92,7 @@ fun PlaysScreen(p: PlaysList, s: Screen, actions: Actions) = Column(Modifier.fil
                 }
             }
             s.playing?.let { now -> item("now") { Now(now) } }
-            if (p.plays.isEmpty()) item { Nothing(p.view) }
+            if (p.plays.isEmpty()) item { Nothing(p.view, s, actions) }
             items(p.plays.size) { i ->
                 val play = p.plays[i]
                 val song = p.library.song(play)
@@ -149,7 +151,7 @@ fun LibraryScreen(tab: Tab, l: ShelfList, s: Screen, actions: Actions) = Column(
     val clock = rememberClock(s.today)
     val shelf = s.place.shelf(tab)!!
     if (tab == Tab.LIBRARY) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (Shelf.entries - Shelf.ARTISTS).forEach { FilterChip(it == shelf, { actions.shelf(it) }, { Text(it.label, maxLines = 1, softWrap = false) }) } }
-    Controls(tab, s.place.view(tab), "Search ${shelf.label.lowercase()}", s.place.order(shelf), Sort.forShelf(shelf), { actions.orderShelf(shelf, it) }, count(l.shelf, l.rows.size), actions)
+    Controls(tab, s.place.view(tab), "Search ${shelf.label.lowercase()}", s.place.order(shelf), Sort.forShelf(shelf), { actions.orderShelf(shelf, it) }, count(l.shelf, l.rows.size), s.settings.lyrics && shelf == Shelf.SONGS, actions)
     val list = rememberLazyListState()
     var seen by rememberSaveable { mutableStateOf("${l.shelf} ${l.order} ${l.view}") }
     LaunchedEffect(l.shelf, l.order, l.view) { "${l.shelf} ${l.order} ${l.view}".let { if (it != seen) { seen = it; list.scrollToItem(0) } } }
@@ -157,7 +159,7 @@ fun LibraryScreen(tab: Tab, l: ShelfList, s: Screen, actions: Actions) = Column(
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (l.rows.isEmpty()) item {
-                if (l.shelf == Shelf.GENRES && l.library.genres.isEmpty()) Help("Genres appear here once they have been looked up. That starts by itself after you add plays, and needs a connection.", Modifier.padding(vertical = 32.dp)) else Nothing(l.view)
+                if (l.shelf == Shelf.GENRES && l.library.genres.isEmpty()) Help("Genres appear here once they have been looked up. That starts by itself after you add plays, and needs a connection.", Modifier.padding(vertical = 32.dp)) else Nothing(l.view, s, actions)
             }
             itemsIndexed(l.rows) { i, r ->
                 val figures = r.figures(l.order, clock)

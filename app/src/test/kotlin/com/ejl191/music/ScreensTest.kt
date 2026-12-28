@@ -38,6 +38,8 @@ class ScreensTest {
         override fun browse(shelf: Shelf, period: Period) = go { it.browse(shelf, period) }
         override fun trends(period: Period) = go { it.copy(trends = period) }
         override fun newOnly(on: Boolean) = go { it.copy(newOnly = on) }
+        override fun searchLyrics(phrase: String) = go { it.copy(phrase = View(phrase), pages = it.pages + Page.Lyrics) }
+        override fun phrase(change: (View) -> View) = go { it.copy(phrase = change(it.phrase)) }
         override fun lookAgain() { asked += "look again" }
         override fun remove(play: Long, title: String) { asked += "remove $title" }
         override fun listen(title: String, artist: String) { asked += "listen $title $artist" }
@@ -238,6 +240,43 @@ class ScreensTest {
         actions.update { it.copy(covers = false) }
         rule.waitForIdle()
         rule.onAllNodesWithText("Try again").assertCountEquals(0)
+    }
+
+    @Test fun `lyrics can be searched for a phrase`() {
+        val rows = screen.library!!.rows(Shelf.SONGS, Filter(), Order(Sort.PLAYS), Fixtures.today)
+        fun hit(name: String, line: String) = Hit(rows.first { it.entry.name == name }, line)
+        screen = screen.copy(covered = Covered(1_204, 812, 640))
+        show()
+        rule.onNodeWithContentDescription("Search lyrics").performClick()
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        shot("lyrics-empty")
+        rule.onNode(hasSetTextAction()).performTextInput("lamp and a polished floor")
+        assertEquals("lamp and a polished floor", screen.place.phrase.text)
+        screen = screen.copy(hits = Hits("lamp and a polished floor", 2, listOf(hit("Kyoto", "On a lamp and a polished floor"), hit("Reckoner", "Verse one opens like a door / On a lamp and a polished floor")), listOf(hit("Lovesong", "A lamp on a polished table by the floor of a very long line that goes on for quite some time and then a little more"))))
+        shot("lyrics-found")
+        rule.onNodeWithText("2 songs").assertExists()
+        rule.onNodeWithText("On a lamp and a polished floor").performClick()
+        assertEquals(Page.Detail(Shelf.SONGS, rows.first { it.entry.name == "Kyoto" }.entry.key), screen.place.pages.last())
+        actions.back()
+        screen = screen.copy(hits = Hits("lamp and a polished floor", 0, emptyList(), emptyList()), covered = Covered(1_204, 1_204, 951))
+        shot("lyrics-none")
+        rule.onNodeWithText("951 of your 1,204 songs", substring = true).assertExists()
+        actions.update { it.copy(gatherAll = false) }
+        rule.waitForIdle()
+        tap("Fetch the lyrics of every song")
+        assertTrue(screen.settings.gatherAll)
+        // The main list leads here when it finds nothing.
+        go { it.copy(pages = emptyList(), plays = View("polished floor")) }
+        rule.waitForIdle()
+        shot("plays-nothing")
+        tap("Look for this in lyrics")
+        assertEquals("polished floor", screen.place.phrase.text)
+        // Without lyrics there is nothing to search.
+        go { it.copy(pages = emptyList()) }
+        actions.update { it.copy(lyrics = false) }
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Look for this in lyrics").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Search lyrics").assertCountEquals(0)
     }
 
     @Test fun `similar artists lead from one to the next`() {
@@ -444,6 +483,9 @@ class ScreensTest {
         actions.back()
         actions.open(Page.Detail(Shelf.SONGS, screen.library!!.entries(Shelf.SONGS).first { it.name == "Kyoto" }.key))
         shot("small-song")
+        actions.back()
+        actions.searchLyrics("polished floor")
+        shot("small-lyrics")
         actions.back()
         actions.open(Page.Similar("Big Thief", "4", "US indie rock band"))
         shot("small-similar")

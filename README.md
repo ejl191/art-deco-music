@@ -16,9 +16,15 @@ Tap anything for its own page: its plays over time, when you first and last hear
 
 ### Album art and lyrics
 
-Open a song to see the cover of its album and its lyrics. Album pages show the cover too. Both are looked up when you open the page, then kept in the app's cache, so the page opens at once next time and works without a connection. Turn either off under Settings, Song Pages.
+Open a song to see the cover of its album and its lyrics. Album pages show the cover too. Both are kept once they have been found, so the page opens at once next time and works without a connection. Turn either off under Settings, Song Pages.
 
 Covers come from the [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive), which the Internet Archive and MusicBrainz run together. Lyrics come from [LRCLIB](https://lrclib.net/), a free service whose users write them down. Neither has everything, and lyrics can have mistakes. The covers and words belong to the artists, writers and labels, and none are part of this repository.
+
+### Searching lyrics
+
+When a phrase comes to mind but not the song, tap Lyrics above the list of plays or songs and type what you remember. The answer is every song you have played with those words, and the line they are in. Words may be a little off: "going home" finds "goin' home", and one word in four can be wrong. Those matches come after the exact ones. A search of the main list that finds nothing offers to look in the lyrics too.
+
+LRCLIB can only search titles and artists, so the app fetches the lyrics of all your songs in the background, most played first, at about one a second while there is a connection. That is some 3 MB for 1,000 songs. The search itself happens on the phone and works offline. Turn the fetching off under Settings, Song Pages, Lyrics of every song. Then only songs you have opened can be searched.
 
 ### Searching
 
@@ -91,7 +97,7 @@ Long-press the home screen, choose Widgets, then Deco Music. It shows your recen
 
 Your plays stay on the phone, apart from the backup Android makes to your Google account if you have that turned on. The app does not read your notifications. Artist names and song titles are sent to MusicBrainz to look up genres and lengths, without any date or anything about you, and you can turn that off. When you explore similar artists, the ID of that one artist is sent to ListenBrainz, or its name to MusicBrainz if the ID is not known yet. ListenBrainz hears nothing before you ask.
 
-When you open a song or album, its name, artist and album are sent to MusicBrainz to identify the album, the album's ID to the Cover Art Archive for the picture, and the song and artist to LRCLIB for the lyrics. LRCLIB requires apps to give an address, so it also gets the address of this page. It is the same for everyone who uses the app. You can turn each off. What they answer is kept in the app's cache, which is not part of the backup.
+When you open a song or album, its name, artist and album are sent to MusicBrainz to identify the album, and the album's ID to the Cover Art Archive for the picture. The title and artist of every song in your library are sent to LRCLIB for the lyrics, one by one in the background, without any date or anything about you. What you type into the lyrics search stays on the phone. LRCLIB requires apps to give an address, so it also gets the address of this page. It is the same for everyone who uses the app. You can turn each off. Covers and lyrics are kept on the phone and are not part of the backup.
 
 When you export from last.fm, your last.fm name, your key and the dates are sent to last.fm, and nothing else. The key is kept in the app's own storage, so it is part of Android's backup too. It is not in the files the app saves.
 

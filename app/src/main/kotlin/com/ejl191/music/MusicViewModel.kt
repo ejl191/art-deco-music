@@ -28,6 +28,8 @@ data class Place(
     val shelf: Shelf = Shelf.SONGS, val shelfOrders: Map<Shelf, Order> = emptyMap(), val trends: Period = Period.Past(30),
     /** Similar artists leave out the ones already played. */
     val newOnly: Boolean = false,
+    /** The phrase looked for in lyrics. */
+    val phrase: View = View(),
 ) {
     fun view(tab: Tab) = when (tab) { Tab.ARTISTS -> artists; Tab.LIBRARY -> library; else -> plays }
     /** What the list on [tab] adds plays up by, or null where it shows every play. */
@@ -45,6 +47,7 @@ data class Place(
 class MusicViewModel(app: Application, private val handle: SavedStateHandle) : AndroidViewModel(app), Actions {
     private val music = app as MusicApp
     private val history = music.history
+    init { Gather.start(music) } // After an update that brought this, the library is already here.
     private val io = Dispatchers.IO
 
     val settings: StateFlow<Settings> = history.settings
@@ -66,6 +69,8 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     override fun orderShelf(shelf: Shelf, order: Order) { go { it.copy(shelfOrders = it.shelfOrders + (shelf to order)) }; save { history.keepOrders { it.copy(shelves = it.shelves + (shelf to order)) } } }
     override fun browse(shelf: Shelf, period: Period) = go { it.browse(shelf, period) }
     override fun trends(period: Period) = go { it.copy(trends = period) }
+    override fun searchLyrics(phrase: String) = go { it.copy(phrase = View(phrase.trim(), cleared = it.phrase.cleared + 1), pages = it.pages + Page.Lyrics) }
+    override fun phrase(change: (View) -> View) = go { it.copy(phrase = change(it.phrase)) }
     override fun newOnly(on: Boolean) = go { it.copy(newOnly = on) }
 
     /** The real date, so that an app left open moves on at midnight. */
@@ -145,6 +150,34 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
         ) { cover, lyrics -> Sleeve(w.page, cover, lyrics) })
     }.kept()
 
+    // Searching lyrics
+
+    /** Emits at once, then at most every few seconds, as lyrics come in one song at a time. */
+    private val gathered: Flow<Long> = music.words.changes.transform { emit(it); delay(4_000) }
+    /** The songs of the library by the key their lyrics go by. Where several share one, the most played stands for all. */
+    private val songs: Flow<Map<String, Row>> = combine(loaded, today, ::Pair).working { (l, t) -> l.rows(Shelf.SONGS, Filter(), Order(Sort.PLAYS), t).asReversed().associateBy { Words.key(it.entry.artist.orEmpty(), it.entry.name) } }
+    val covered: StateFlow<Covered?> = combine(songs, gathered) { s, _ -> s }.working { s ->
+        val known = withContext(io) { music.words.known(System.currentTimeMillis()) }
+        Covered(s.size, s.keys.count { it in known }, s.keys.count { known[it] == true })
+    }.kept()
+
+    private val texts: Flow<List<Words.Text>> = gathered.mapLatest { withContext(io) { music.words.texts() } }
+    val hits: StateFlow<Hits?> = places.map { p -> p.phrase.text.takeIf { Page.Lyrics in p.pages } }.distinctUntilChanged().flatMapLatest { text ->
+        if (text == null) flowOf(null) else combine(songs, texts, ::Pair).onStart { delay(150) }.working { (s, t) -> search(text, s, t) } // Waits for a pause in typing.
+    }.kept()
+
+    private suspend fun search(text: String, songs: Map<String, Row>, texts: List<Words.Text>): Hits = coroutineScope {
+        val phrase = Phrase(text)
+        val found = if (phrase.isEmpty) emptyList() else texts.chunked(texts.size / 4 + 1).map { part ->
+            async { part.mapNotNull { t -> ensureActive(); songs[t.key]?.let { row -> phrase.find(t.prepared)?.let { Triple(t.key, row, it) } } } }
+        }.awaitAll().flatten().sortedWith(compareBy({ -it.third.score }, { -it.second.plays }))
+        val (exact, near) = found.partition { it.third.exact }
+        fun show(all: List<Triple<String, Row, Phrase.Match>>, most: Int) = all.take(most).mapNotNull { (key, row, m) ->
+            music.words[key]?.lyrics?.let { Phrase.lines(it.text) }?.takeIf { m.to < it.size }?.let { Hit(row, it.subList(m.from, m.to + 1).joinToString(" / ") { line -> line.trim() }) }
+        }
+        withContext(io) { Hits(text, exact.size, show(exact, 200), show(near, 30)) }
+    }
+
     val data: StateFlow<DataState> = history.changes.mapLatest { withContext(io) { DataState(history.count(), history.uploads(), history.toLookUp()) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DataState())
 
@@ -183,6 +216,7 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
         save {
             history.update(change)
             if (settings.value.lookUp != before.lookUp) if (settings.value.lookUp) LookUp.start(music) else LookUp.stop(music)
+            if (settings.value.gather != before.gather) if (settings.value.gather) Gather.start(music) else Gather.stop(music)
         }
     }
 

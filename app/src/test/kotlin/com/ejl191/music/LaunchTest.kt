@@ -52,6 +52,7 @@ class LaunchTest {
             model.read(file("wrong.csv", "name,price\r\nTea,3\r\n"))
             await("does not look like a list of plays")
             model.read(file("plays.csv", Fixtures.HEAD + (1..40).joinToString("") { Fixtures.line(now - it * 3_600, if (it % 2 == 0) "Air" else "The Cure", "Song $it", "Album ${it % 3}") }))
+            await("Search songs, artists, albums") // The welcome page says "Added 40 plays" a moment before the list is there.
             await("40 plays")
             rule.onNodeWithText("Search songs, artists, albums").performTextInput("cure \"song 7\"")
             await("1 of 40 plays")
@@ -194,7 +195,7 @@ class LaunchTest {
                 }
             }
         }
-        val first = listOf("/release-group", "/covers/release-group/bare/front-500", "/covers/release-group/full/front-500", "/lyrics/search")
+        val first = listOf("/release-group", "/covers/release-group/bare/front-500", "/covers/release-group/full/front-500", "/lyrics/get", "/lyrics/search")
         app.history.read((Fixtures.HEAD + Fixtures.line(now - 60, "Air", "Sexy Boy", "Moon Safari") + Fixtures.line(now - 900, "Air", "Remember", "Moon Safari")).byteInputStream(), "a.csv", 1)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var model: MusicViewModel
@@ -214,7 +215,7 @@ class LaunchTest {
             rule.onNodeWithText("Remember").performClick()
             settle { model.sleeve.value?.lyrics == Sought.None }
             rule.waitUntilAtLeastOneExists(hasContentDescription("Cover of Moon Safari"), 15_000)
-            assertEquals(listOf("/lyrics/search"), asked)
+            assertEquals(listOf("/lyrics/get", "/lyrics/search"), asked)
             asked.clear()
             // Everything is remembered, also that there is nothing.
             for (title in listOf("Sexy Boy", "Remember")) {
@@ -225,6 +226,35 @@ class LaunchTest {
             assertEquals(emptyList<String>(), asked)
             model.removeEverything()
             settle { !File(app.cacheDir, "liner").exists() }
+        }
+    }
+
+    @Test fun `a phrase leads to the song it is from`() {
+        app.history.read((Fixtures.HEAD + Fixtures.line(now - 60, "Air", "Sexy Boy") + Fixtures.line(now - 900, "The Cure", "Lovesong - 2010 Remaster") + Fixtures.line(now - 990, "The Cure", "Lovesong")).byteInputStream(), "a.csv", 1)
+        app.words.put(Words.key("The Cure", "Lovesong"), Lyrics("A lamp on the stair\n\nDon't you wait by the harbor"), 1)
+        app.words.put(Words.key("Somebody", "Not in the library"), Lyrics("wait by the harbor"), 1)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            await("3 plays")
+            rule.onNodeWithText("Search songs, artists, albums").performTextInput("wait by the harbor")
+            await("Nothing matches")
+            rule.onNodeWithText("Look for this in lyrics").performClick()
+            await("Don't you wait by the harbor")
+            rule.onNodeWithText("1 song").assertExists()
+            await("1 of 2 songs checked so far")
+            rule.onNodeWithText("Lovesong", substring = true).assertExists()
+            // Lyrics that arrive while the page is open are found too.
+            app.words.put(Words.key("Air", "Sexy Boy"), Lyrics("I will wait at the harbor"), System.currentTimeMillis())
+            await("I will wait at the harbor")
+            rule.onNodeWithText("Also close").assertExists()
+            await("2 of your 2 songs have lyrics")
+            rule.onNodeWithText("Don't you wait by the harbor").performClick()
+            await("At a Glance")
+            rule.onNodeWithText("Back").performClick()
+            await("I will wait at the harbor")
+            rule.onNodeWithContentDescription("Clear the search").performClick()
+            await("Small mistakes do not matter")
+            rule.onNodeWithText("Back").performClick()
+            await("Nothing matches")
         }
     }
 
