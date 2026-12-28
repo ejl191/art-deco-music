@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -103,6 +104,16 @@ fun SearchBox(text: String, cleared: Int, hint: String, onText: (String) -> Unit
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { focus.clearFocus() },
         trailingIcon = if (typed.isEmpty()) null else ({ TextButton(onClear, Modifier.semantics { contentDescription = "Clear the search" }) { Text("Clear") } }),
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Deco.Panel, unfocusedContainerColor = Deco.Panel),
+    )
+}
+
+/** A labeled box for one line of text. */
+@Composable
+fun Entry(label: String, text: String, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, onText: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        text, onText, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.extraSmall,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboard, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { focus.clearFocus() },
     )
 }
 

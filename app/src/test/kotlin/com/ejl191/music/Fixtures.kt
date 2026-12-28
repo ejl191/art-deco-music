@@ -64,7 +64,7 @@ object Fixtures {
         val near = place.pages.lastOrNull { it is Page.Similar } as Page.Similar?
         return base.copy(
             alike = near?.let { Alike(it, Explorer.match(similar.filter { a -> a.name != it.name }, l, emptyMap(), today)) },
-            place = place, today = today, library = l, plays = PlaysList(l, place.plays, place.order, l.plays(place.plays.filter, place.order, today)),
+            exportForm = base.exportForm ?: ExportForm(), place = place, today = today, library = l, plays = PlaysList(l, place.plays, place.order, l.plays(place.plays.filter, place.order, today)),
             artists = list(Tab.ARTISTS), shelf = list(Tab.LIBRARY),
             trends = Trends(l, place.trends, l.summary(place.trends, today), Shelf.entries.associateWith { l.rows(it, Filter(period = place.trends), Order(Sort.PLAYS), today).take(5) }),
             about = entry?.let {

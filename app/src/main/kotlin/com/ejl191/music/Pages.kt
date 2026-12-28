@@ -20,6 +20,8 @@ sealed interface Page {
     @Serializable data class Sorting(val tab: Tab) : Page
     /** Bring plays in from a file, and save them to one. */
     @Serializable data object Files : Page
+    /** Bring plays in from last.fm itself. */
+    @Serializable data object Export : Page
     /** Note what this phone plays. */
     @Serializable data object Phone : Page
     @Serializable data object Sources : Page
@@ -78,6 +80,13 @@ interface Actions {
     fun chooseFile() {}
     fun saveCopy() {}
     fun clearReading() {}
+    /** Starts an export from last.fm. */
+    fun export(form: ExportForm) {}
+    fun stopExport() {}
+    /** Adds what was exported to the library. */
+    fun addExport() {}
+    /** Asks where to save what was exported. */
+    fun saveExport() {}
     fun removeUpload(upload: Upload) {}
     fun removeEverything() {}
     fun allowListening() {}

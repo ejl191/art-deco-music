@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.work.Configuration
 import com.ejl191.music.core.Http
+import com.ejl191.music.core.LastFm
 import com.ejl191.music.core.ListenBrainz
 import com.ejl191.music.core.MusicBrainz
 import com.ejl191.music.core.Sound
@@ -14,6 +15,7 @@ import com.ejl191.music.widget.MusicWidget
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
+import java.io.InputStream
 
 /** A file on its way in, or what came of it. */
 data class Reading(val busy: Boolean = false, val rows: Int = 0, val message: String? = null, val failed: Boolean = false)
@@ -41,15 +43,20 @@ class MusicApp : Application(), Configuration.Provider {
         Listener.wake(this)
     }
 
+    internal var lastFm = LastFm(Http())
+    val exporter by lazy { Exporter(this) }
+
     /** Reads a file of plays. The outcome is in [reading]. */
-    fun read(file: Uri) {
+    fun read(file: Uri) = read({ runCatching { contentResolver.nameOf(file) }.getOrNull() }) { contentResolver.openInputStream(file) ?: throw IOException("No file") }
+
+    fun read(named: () -> String?, nothing: String = "Nothing new in this file.", open: () -> InputStream) {
         if (reading.value.busy) return
         reading.value = Reading(busy = true)
         scope.launch {
             reading.value = try {
-                val name = runCatching { contentResolver.nameOf(file) }.getOrNull()
-                val added = (contentResolver.openInputStream(file) ?: throw IOException("No file")).use { history.read(it, name, System.currentTimeMillis()) { rows -> reading.value = Reading(true, rows) } }
-                Reading(message = describe(added))
+                val name = named()
+                val added = open().use { history.read(it, name, System.currentTimeMillis()) { rows -> reading.value = Reading(true, rows) } }
+                Reading(message = describe(added, nothing))
             } catch (e: UnreadableFile) {
                 Reading(message = e.message, failed = true)
             } catch (e: CancellationException) {
@@ -63,8 +70,8 @@ class MusicApp : Application(), Configuration.Provider {
         }
     }
 
-    private fun describe(a: Added): String = buildList {
-        add(if (a.added == 0) "Nothing new in this file." else "Added ${plays(a.added)}.")
+    private fun describe(a: Added, nothing: String): String = buildList {
+        add(if (a.added == 0) nothing else "Added ${plays(a.added)}.")
         if (a.known > 0) add(if (a.known == 1) "1 play was already here." else "%,d plays were already here.".format(a.known))
         val left = a.result.undated + a.result.broken
         if (left > 0) add("Left out ${if (left == 1) "1 row" else "%,d rows".format(left)} with no date, song or artist.")

@@ -55,7 +55,7 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     private fun go(change: (Place) -> Place) { places.update(change); handle["place"] = Json.encodeToString(places.value) }
 
     override fun show(tab: Tab) = go { it.copy(tab = tab, pages = emptyList()) }
-    override fun open(page: Page) { if (page == Page.Phone) checkPhone(); go { it.copy(pages = it.pages + page) } }
+    override fun open(page: Page) { if (page == Page.Phone) checkPhone(); if (page == Page.Export && forms.value?.name.isNullOrEmpty()) viewModelScope.launch { forms.value = withContext(io) { history.exportForm() } }; go { it.copy(pages = it.pages + page) } }
     override fun back() = go { it.copy(pages = it.pages.dropLast(1)) }
     override fun change(tab: Tab, change: (View) -> View) = go { it.change(tab, change) }
     override fun order(order: Order) { go { it.copy(order = order) }; save { history.keepOrders { it.copy(plays = order) } } }
@@ -164,12 +164,30 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     override fun removeUpload(upload: Upload) { save { history.removeUpload(upload.id); redraw(); say("Removed ${plays(upload.plays)}") } }
     override fun removeEverything() { save { history.removeEverything(); redraw(); say("Removed every play") }; clearReading() }
 
-    fun writeCopy(file: Uri) {
+    // Exporting from last.fm
+
+    val export: StateFlow<ExportState> = music.exporter.state
+    private val forms = MutableStateFlow<ExportForm?>(null)
+    /** What the export page starts with. */
+    val exportForm: StateFlow<ExportForm?> = forms
+    init { viewModelScope.launch { forms.value = withContext(io) { history.exportForm() } } }
+    override fun export(form: ExportForm) {
+        clearReading()
+        music.exporter.start(form, LocalDate.now(), System.currentTimeMillis() / 1000)
+        forms.value = form
+        save { history.keepExportForm(form) }
+    }
+    override fun stopExport() = music.exporter.stop()
+    override fun addExport() = music.exporter.add()
+    fun writeExport(file: Uri) = write { music.exporter.write(file).let { if (export.value.ready?.form?.kind == LastFm.Kind.LOVED) "Saved the loved songs" else "Saved ${plays(it)}" } }
+
+    fun writeCopy(file: Uri) = write { "Saved ${plays(history.write(music.contentResolver.openOutputStream(file, "wt") ?: throw IOException("No file")))}" }
+
+    private fun write(work: () -> String) {
         viewModelScope.launch {
             say(
                 try {
-                    val count = withContext(io) { history.write(music.contentResolver.openOutputStream(file, "wt") ?: throw IOException("No file")) }
-                    "Saved ${plays(count)}"
+                    withContext(io) { work() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

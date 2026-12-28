@@ -45,6 +45,10 @@ class ScreensTest {
         override fun removeEverything() { asked += "remove everything" }
         override fun allowListening() { asked += "allow" }
         override fun wakeListener() { asked += "wake" }
+        override fun export(form: ExportForm) { asked += "export $form"; screen = screen.copy(exportForm = form, export = ExportState(true, 3, 12)) }
+        override fun stopExport() { asked += "stop"; screen = screen.copy(export = ExportState()) }
+        override fun addExport() { asked += "add" }
+        override fun saveExport() { asked += "save" }
         override fun web(address: String) { asked += address }
         override fun update(change: (Settings) -> Settings) { screen = screen.copy(settings = change(screen.settings)) }
     }
@@ -238,6 +242,41 @@ class ScreensTest {
         rule.onNodeWithText("Too few people play this artist to say who is similar.").assertExists()
     }
 
+    @Test fun `any number of days can be exported from last fm`() {
+        go { it.copy(tab = Tab.SETTINGS) }
+        show()
+        tap("Export from last.fm")
+        shot("export-new")
+        reach("Export").assertIsNotEnabled()
+        reach("API key").performTextInput(" 0123456789abcdef 0123456789abcdef\n")
+        reach("last.fm name").performTextInput("someone")
+        reach("From the start of Saturday, Dec 19, 2026, until now.").assertExists()
+        rule.onNode(hasSetTextAction() and hasText("Days back")).performScrollTo().performTextReplacement("12 days")
+        reach("From the start of Monday, Dec 14, 2026, until now.").assertExists()
+        reach("Everything").performClick()
+        rule.onNodeWithText("Everything last.fm has.", substring = true).assertExists()
+        rule.onNode(hasSetTextAction() and hasText("Days back")).performScrollTo().performTextInput("2")
+        rule.waitForIdle()
+        reach("Export").performClick()
+        val form = ExportForm("someone", "0123456789abcdef0123456789abcdef", 2)
+        assertEquals("export $form", asked.last())
+        reach("Page 3 of 12").assertExists()
+        rule.onNodeWithText("Saved, ending in cdef").assertExists()
+        shot("export-busy")
+        reach("Stop").performClick()
+        screen = screen.copy(export = ExportState(problem = "last.fm does not know this name. Check how it is spelled."))
+        rule.waitForIdle()
+        shot("export-problem")
+        screen = screen.copy(export = ExportState(ready = Exported(form, form.since(Fixtures.today), 312, "recenttracks-someone-1.csv", java.io.File("x"))))
+        rule.waitForIdle()
+        rule.onNodeWithText("Found 312 plays since Thursday, Dec 24, 2026.").assertExists()
+        reach("Save as a CSV file").performClick()
+        reach("Add to my plays").performClick()
+        assertEquals(listOf("save", "add"), asked.takeLast(2))
+        screen = screen.copy(reading = Reading(message = "Added 41 plays. 271 plays were already here."))
+        shot("export-ready")
+    }
+
     @Test fun `trends cover any time`() {
         go { it.copy(tab = Tab.TRENDS) }
         show()
@@ -356,6 +395,9 @@ class ScreensTest {
         shot("small-library")
         tapTab(Tab.ARTISTS)
         shot("small-artists")
+        actions.open(Page.Export)
+        shot("small-export")
+        actions.back()
         actions.open(Page.Similar("Big Thief", "4", "US indie rock band"))
         shot("small-similar")
         actions.back()

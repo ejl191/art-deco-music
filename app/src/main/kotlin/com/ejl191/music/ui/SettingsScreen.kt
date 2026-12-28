@@ -22,6 +22,7 @@ fun SettingsScreen(s: Screen, actions: Actions) = PageOf {
     TabTitle("Settings")
     Panel("Your Plays") {
         LinkRow("Upload a CSV file", "Bring in plays from last.fm, or save a copy of everything here") { actions.open(Page.Files) }
+        LinkRow("Export from last.fm", "Pull in your plays from any number of days back") { actions.open(Page.Export) }
         LinkRow("This phone", if (!s.phone.allowed) "Off. Turn it on to add new plays by themselves" else if (s.phone.connected) "On, and listening for new plays" else if (s.phone.stopped) "On, but Android has stopped it. Tap to fix" else "On, and starting") { actions.open(Page.Phone) }
     }
     Panel("Counting") {
@@ -64,6 +65,7 @@ private fun Progress(name: String, done: Int, all: Int, what: String) = Column {
 fun UploadSteps(s: Screen, actions: Actions) {
     Steps("Open the export page and enter your last.fm name.", "Set the type to Scrobbles and the format to CSV, then save the file.", "Come back here and choose it.")
     TextButton({ actions.web(EXPORT_SITE) }) { Text("Open the export page") }
+    TextButton({ actions.open(Page.Export) }) { Text("Or export here, with a last.fm key") }
     val r = s.reading
     MainButton(if (r.busy) "Reading" else "Choose CSV file", enabled = !r.busy, modifier = Modifier.padding(top = 4.dp), onClick = actions::chooseFile)
     if (r.busy) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp)); Help(if (r.rows == 0) "Opening the file" else "Read ${number(r.rows)} rows", Modifier.padding(top = 6.dp)) }
@@ -138,8 +140,9 @@ fun PhoneScreen(s: Screen, actions: Actions) = PageOf {
 fun SourcesScreen(actions: Actions) = PageOf {
     PageTitle("Sources", null, actions::back)
     Panel("Plays") {
-        Text("Your plays come from the CSV files you upload and from the players on this phone. The export page at lastfm.ghan.nl is run by someone else, not by Deco Music or last.fm.", style = MaterialTheme.typography.bodyMedium)
+        Text("Your plays come from the CSV files you upload, from last.fm if you export from it here, and from the players on this phone. The export page at lastfm.ghan.nl is run by someone else, not by Deco Music or last.fm.", style = MaterialTheme.typography.bodyMedium)
         TextButton({ actions.web(EXPORT_SITE) }) { Text("lastfm.ghan.nl") }
+        TextButton({ actions.web("https://www.last.fm/") }) { Text("Powered by AudioScrobbler and Last.fm") }
     }
     Panel("Genres and Lengths") {
         Text("From MusicBrainz, a free database kept by volunteers. Genres are the ones people have voted for on each artist, shared under the Creative Commons Attribution-NonCommercial-ShareAlike 3.0 license. Lengths are those that most releases of a song share, and are in the public domain.", style = MaterialTheme.typography.bodyMedium)

@@ -1,6 +1,6 @@
 # Deco Music
 
-Every song you have played, in one list you can search, sort and filter. An art deco Android app in the style of [Deco Weather](https://github.com/ejl191/weather), [Deco Outings](https://github.com/ejl191/art-deco-activity-tool-) and [Deco Calories](https://github.com/ejl191/art-deco-calories). No account, key or ads.
+Every song you have played, in one list you can search, sort and filter. An art deco Android app in the style of [Deco Weather](https://github.com/ejl191/weather), [Deco Outings](https://github.com/ejl191/art-deco-activity-tool-) and [Deco Calories](https://github.com/ejl191/art-deco-calories). No ads, and no account or key unless you export from last.fm inside the app.
 
 ## What it does
 
@@ -43,6 +43,16 @@ Upload a newer file whenever you like. Plays that are already there are not coun
 
 Other CSV files work too if they name their columns, with at least an artist, a song and a date in UTC.
 
+### Any number of days, from last.fm itself
+
+Under Settings, Export from last.fm does the same as that site without leaving the app, and goes back only as many days as you say. Enter your last.fm name and the number of days, or choose Everything, then tap Export. Add the result to your plays, save it as a CSV file with the site's exact columns, or both. Loved songs can be exported to a file too.
+
+One day back starts at midnight yesterday. Plays that are already in the app are not counted twice, so overlap does no harm.
+
+last.fm gives its data only to people with a key of their own. Make one on [last.fm's key page](https://www.last.fm/api/account/create) and paste it in once. Its [terms](https://www.last.fm/api/tos) ask for a Pro account, which is paid, from anyone who uses a key to read plays, allow personal use only, and do not allow a permanent copy in place of the API. The site has a key of its own, which this app does not use.
+
+Powered by AudioScrobbler and [Last.fm](https://www.last.fm/).
+
 ### New plays, from your phone
 
 Under Settings, This phone, allow notification access. That is the only way Android lets an app see what other apps are playing. From then on, songs are added as you play them.
@@ -75,6 +85,8 @@ Long-press the home screen, choose Widgets, then Deco Music. It shows your recen
 
 Your plays stay on the phone, apart from the backup Android makes to your Google account if you have that turned on. The app does not read your notifications. Artist names and song titles are sent to MusicBrainz to look up genres and lengths, without any date or anything about you, and you can turn that off. When you explore similar artists, the ID of that one artist is sent to ListenBrainz, or its name to MusicBrainz if the ID is not known yet. ListenBrainz hears nothing before you ask.
 
+When you export from last.fm, your last.fm name, your key and the dates are sent to last.fm, and nothing else. The key is kept in the app's own storage, so it is part of Android's backup too. It is not in the files the app saves.
+
 Plays noted by the phone exist nowhere else. Use Settings, Upload a CSV file, Save a copy now and then. The copy can be uploaded on a new phone.
 
 ## Build
@@ -84,9 +96,9 @@ Needs JDK 17 or later and the Android SDK (platform 36).
     ./gradlew :app:assembleRelease                      # app/build/outputs/apk/release
     ./gradlew :core:test :app:testDebugUnitTest         # screenshots in app/build/shots
 
-Set `LIVE=1` to also run the tests that call MusicBrainz and ListenBrainz.
+Set `LIVE=1` to also run the tests that call MusicBrainz, ListenBrainz and last.fm.
 
-`core` is plain Kotlin: files, titles, sorting, counting, the listening rule, MusicBrainz and ListenBrainz. `app` is the Android UI, storage, the phone listener and the widget.
+`core` is plain Kotlin: files, titles, sorting, counting, the listening rule, MusicBrainz, ListenBrainz and last.fm. `app` is the Android UI, storage, the phone listener and the widget.
 
 `core/src/main/resources/genres.txt` is the list of genres MusicBrainz recognizes, from `https://musicbrainz.org/ws/2/genre/all?fmt=txt`. MusicBrainz's core data, such as names and lengths, is in the public domain. Its tags, which the genres of an artist come from, are shared under CC BY-NC-SA 3.0, so this app has to stay non-commercial. ListenBrainz's data is in the public domain.
 

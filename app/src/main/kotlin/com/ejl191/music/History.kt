@@ -65,6 +65,9 @@ class History(context: Context) {
     fun orders(): Orders = setting<Orders>("orders") ?: Orders()
     fun keepOrders(change: (Orders) -> Orders) = saving { keep("orders", change(orders())) }
 
+    fun exportForm(): ExportForm = setting<ExportForm>("export") ?: ExportForm(name = Exporter.nameFrom(uploads()).orEmpty())
+    fun keepExportForm(form: ExportForm) = saving { keep("export", form) }
+
     // Everything at once
 
     fun load(): Loaded = synchronized(this) {

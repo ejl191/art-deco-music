@@ -18,7 +18,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class HttpException(val code: Int, host: String) : IOException("$host returned HTTP $code")
+/** [body] is the start of what came with it, which some services use to explain. */
+class HttpException(val code: Int, host: String, val body: String = "") : IOException("$host returned HTTP $code")
 
 class Http(
     private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build(),
@@ -59,7 +60,7 @@ class Http(
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
                 override fun onResponse(call: Call, response: Response) {
-                    runCatching { response.use { if (!it.isSuccessful) throw HttpException(it.code, url.host); it.body!!.bytes() } }.fold(cont::resume, cont::resumeWithException)
+                    runCatching { response.use { if (!it.isSuccessful) throw HttpException(it.code, url.host, it.peekBody(4_096).string()); it.body!!.bytes() } }.fold(cont::resume, cont::resumeWithException)
                 }
             })
         }

@@ -168,6 +168,52 @@ class LaunchTest {
         }
     }
 
+    @Test fun `plays exported from last fm fill the gaps`() {
+        val asked = CopyOnWriteArrayList<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl!!
+                if (url.queryParameter("user") != "someone") return MockResponse().setResponseCode(404).setBody("""{"message":"User not found","error":6}""")
+                asked += url.queryParameter("from").orEmpty()
+                fun play(time: Long, title: String) = """{"artist":{"mbid":"","#text":"Air"},"mbid":"","album":{"mbid":"","#text":"Moon Safari"},"name":"$title","date":{"uts":"$time","#text":"x"}}"""
+                return MockResponse().setBody("""{"recenttracks":{"track":[${play(now - 60, "Talisman")},${play(now - 900, "Sexy Boy")}],"@attr":{"totalPages":"1"}}}""")
+            }
+        }
+        app.lastFm = LastFm(Http(retryDelays = emptyList()), server.url("/2.0/"), pause = 0)
+        app.history.read((Fixtures.HEAD + Fixtures.line(now - 900, "Air", "Sexy Boy")).byteInputStream(), "recenttracks-nobody-1.csv", 1)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var model: MusicViewModel
+            scenario.onActivity { model = ViewModelProvider(it)[MusicViewModel::class.java] }
+            await("1 play")
+            tab(Tab.SETTINGS)
+            rule.onNodeWithText("Export from last.fm").performClick()
+            await("nobody")
+            rule.onNodeWithText("API key").performScrollTo().performTextInput("k")
+            rule.onNodeWithText("Export").performScrollTo().performClick()
+            await("last.fm does not know this name")
+            rule.onNodeWithText("nobody").performScrollTo().performTextReplacement("someone")
+            rule.onNode(hasSetTextAction() and hasText("Days back")).performScrollTo().performTextReplacement("3")
+            rule.onNodeWithText("Export").performScrollTo().performClick()
+            await("Found 2 plays since")
+            assertEquals(listOf("${java.time.LocalDate.now().minusDays(3).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()}"), asked)
+            rule.onNodeWithText("Add to my plays").performScrollTo().performClick()
+            await("Added 1 play. 1 play was already here.")
+            assertEquals(listOf("Talisman", "Sexy Boy"), app.history.recent(9).map { it.title })
+            assertEquals("last.fm export, 3 days back", app.history.uploads().first().name)
+            val saved = File(app.cacheDir, "saved.csv")
+            assertEquals("recenttracks-someone-${now - 60}.csv", model.export.value.ready!!.name)
+            shadowOf(app.contentResolver).registerOutputStream(Uri.fromFile(saved), saved.outputStream())
+            model.writeExport(Uri.fromFile(saved))
+            await("Saved 2 plays")
+            assertEquals(3, saved.readLines().size)
+            assertEquals(ExportForm("someone", "k", 3), app.history.exportForm())
+            repeat(5) { model.stopExport(); model.export(ExportForm("someone", "k", it)) } // Each has to wait for the one before to let go of the file.
+            rule.waitUntil(15_000) { model.export.value.ready != null }
+            assertEquals(4, model.export.value.ready!!.form.days)
+            assertEquals(3, model.export.value.ready!!.file.readLines().size)
+        }
+    }
+
     @Test fun `the listen button follows the choice in settings`() {
         fun first(where: ListenIn): Intent = Players.listen(where, "Jóga", "Björk").first()
         assertEquals("com.spotify.music", first(ListenIn.SPOTIFY).`package`)

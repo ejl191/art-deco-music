@@ -86,6 +86,15 @@ class HistoryTest {
         assertEquals(240_000, history.load().songs.first { it.title.startsWith("Say") }.lengthMs)
     }
 
+    @Test fun `the export page starts with the name in an uploaded file, then with what was entered last`() {
+        assertEquals(ExportForm(), history.exportForm())
+        history.read((Fixtures.HEAD + Fixtures.line(t, "Air", "Sexy Boy")).byteInputStream(), "recenttracks-some-one_9-1798329600 (1).csv", 1)
+        assertEquals("some-one_9", history.exportForm().name)
+        val form = ExportForm("other", "abc", null, LastFm.Kind.LOVED)
+        history.keepExportForm(form)
+        assertEquals(form, history.exportForm())
+    }
+
     @Test fun `lookups go from IDs to names to one at a time, and never ask twice`() {
         read(*file, Fixtures.line(t + 50, "The Cure", "Lovesong"))
         val (cure) = history.artistsToLookUp(10).map { it.first }.filter { it.mbid != null }

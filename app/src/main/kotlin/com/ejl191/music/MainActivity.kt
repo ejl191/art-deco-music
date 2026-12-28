@@ -46,9 +46,11 @@ class MainActivity : ComponentActivity() {
                 // Any type, because phones disagree about what type a CSV file is.
                 val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::read) }
                 val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(model::writeCopy) }
+                val createExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(model::writeExport) }
                 val actions = remember {
                     object : Actions by model {
                         override fun chooseFile() { runCatching { choose.launch(arrayOf("*/*")) }.onFailure { model.say("This phone has no app for choosing files. Install Files by Google and try again.") } }
+                        override fun saveExport() { model.export.value.ready?.let { r -> runCatching { createExport.launch(r.name) }.onFailure { model.say("This phone has no app for saving files. Install Files by Google and try again.") } } }
                         override fun saveCopy() { runCatching { create.launch("deco-music-${LocalDate.now()}.csv") }.onFailure { model.say("This phone has no app for saving files. Install Files by Google and try again.") } }
                     }
                 }
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
                         about = model.about.collectAsStateWithLifecycle().value, alike = model.alike.collectAsStateWithLifecycle().value, data = model.data.collectAsStateWithLifecycle().value,
                         phone = model.phone.collectAsStateWithLifecycle().value, reading = model.reading.collectAsStateWithLifecycle().value,
                         playing = model.playing.collectAsStateWithLifecycle().value,
+                        export = model.export.collectAsStateWithLifecycle().value, exportForm = model.exportForm.collectAsStateWithLifecycle().value,
                     ),
                     model.notice.collectAsStateWithLifecycle().value, model::noticeShown, actions,
                 )
