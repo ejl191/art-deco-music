@@ -1,13 +1,20 @@
 package com.ejl191.music
 
+import android.content.ComponentName
+import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.SystemClock
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
 import com.ejl191.music.core.Track
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -17,8 +24,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowMediaController
+import org.robolectric.shadows.ShadowService
 import java.time.Duration
 
 /** Drives the real listener with a pretend player. */
@@ -88,6 +98,51 @@ class ListenerTest {
         assertEquals(316.0, plays.listened[0] / 1000.0, 1.0)
         assertEquals(160.0, plays.listened[1] / 1000.0, 1.0)
         assertEquals(setOf("com.spotify.music"), app.history.heardApps())
+    }
+
+    /** What Android 15 does with an app's requests, from its ManagedServices: asking to start again only undoes having asked to stop. */
+    @Implements(NotificationListenerService::class)
+    class Android15 : ShadowService() {
+        companion object {
+            var askedToStop = false
+            var starts = 0
+            var start: () -> Unit = {}
+            @Implementation @JvmStatic fun requestUnbind(@Suppress("UNUSED_PARAMETER") c: ComponentName) { askedToStop = true }
+            @Implementation @JvmStatic fun requestRebind(@Suppress("UNUSED_PARAMETER") c: ComponentName) { if (askedToStop) { askedToStop = false; starts++; start() } }
+        }
+    }
+
+    @Test @Config(shadows = [Android15::class]) fun `listening starts again after Android has stopped it`() {
+        Listener.patience = 100
+        val spotify = Pretend("com.spotify.music")
+        manager.addController(spotify.controller)
+        listener.onListenerConnected()
+        listener.onListenerDisconnected()
+        runBlocking { Listener.revive(app) }
+        assertEquals("Without access there is nothing to ask for", 0, Android15.starts)
+        assertFalse(Listener.stopped.value)
+
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", ComponentName(app, Listener::class.java).flattenToString())
+        assertTrue(Listener.allowed(app))
+        runBlocking { Listener.revive(app) }
+        assertEquals(1, Android15.starts)
+        assertTrue("Android did not listen, so the person is told", Listener.stopped.value)
+
+        // What happens once this version replaces an older one.
+        Android15.start = { listener.onListenerConnected() }
+        Updated().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertEquals(1, WorkManager.getInstance(app).getWorkInfosForUniqueWork("watch once").get().size)
+        runBlocking { TestListenableWorkerBuilder<Watch>(app).build().doWork() }
+        assertEquals(2, Android15.starts)
+        assertTrue(Listener.connected.value)
+        assertFalse(Listener.stopped.value)
+        spotify.song("Sexy Boy", "Air", 298)
+        spotify.state(true, 0)
+        pass(150)
+        assertEquals(listOf("Sexy Boy"), saved())
+        runBlocking { Listener.revive(app) }
+        Listener.restart(app)
+        assertEquals("While it listens it is left alone", 2, Android15.starts)
     }
 
     @Test fun `podcasts, advertisements and other apps do not count until they are allowed`() {

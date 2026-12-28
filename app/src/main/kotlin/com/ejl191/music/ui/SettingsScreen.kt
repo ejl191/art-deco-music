@@ -22,7 +22,7 @@ fun SettingsScreen(s: Screen, actions: Actions) = PageOf {
     TabTitle("Settings")
     Panel("Your Plays") {
         LinkRow("Upload a CSV file", "Bring in plays from last.fm, or save a copy of everything here") { actions.open(Page.Files) }
-        LinkRow("This phone", if (!s.phone.allowed) "Off. Turn it on to add new plays by themselves" else if (s.phone.connected) "On, and listening for new plays" else "On, but Android has paused it") { actions.open(Page.Phone) }
+        LinkRow("This phone", if (!s.phone.allowed) "Off. Turn it on to add new plays by themselves" else if (s.phone.connected) "On, and listening for new plays" else if (s.phone.stopped) "On, but Android has stopped it. Tap to fix" else "On, and starting") { actions.open(Page.Phone) }
     }
     Panel("Counting") {
         SwitchRow("Count versions together", s.settings.merge, detail = "Remasters, mono and stereo mixes and deluxe editions count as one song. Live versions, remixes and covers stay separate.") { on -> actions.update { it.copy(merge = on) } }
@@ -101,13 +101,13 @@ fun PhoneScreen(s: Screen, actions: Actions) = PageOf {
     val p = s.phone
     Panel("Note What I Play") {
         if (p.allowed) {
-            Text(if (p.connected) s.playing?.let { "Playing now: ${it.sound.track.title} by ${it.sound.track.artist}, ${counting(it)}" } ?: "On. Play a song and it will appear here." else "Access is on, but Android is not running the listener right now.", style = MaterialTheme.typography.bodyLarge, color = if (p.connected) Deco.Ink else Deco.Warning)
-            if (!p.connected) {
-                TextButton(actions::wakeListener) { Text("Try again") }
-                Help("If this keeps happening, open the app's info page and set its battery use to Unrestricted. Some phones stop apps to save power.")
+            Text(if (p.connected) s.playing?.let { "Playing now: ${it.sound.track.title} by ${it.sound.track.artist}, ${counting(it)}" } ?: "On. Play a song and it will appear here." else if (p.stopped) "Android has stopped Deco Music from listening, so new plays are not being added." else "Access is on. Android is starting the listener.", style = MaterialTheme.typography.bodyLarge, color = if (p.stopped) Deco.Warning else Deco.Ink)
+            if (p.stopped) {
+                Steps("Tap Start again, and give it half a minute.", "If that does not help, open Android's settings below, and turn access off and on again.", "If it keeps stopping, open app info and set battery use to Unrestricted. Some phones stop apps to save power.")
+                MainButton("Start again", modifier = Modifier.padding(vertical = 10.dp), onClick = actions::wakeListener)
                 TextButton(actions::openAppInfo) { Text("Open app info") }
             }
-            TextButton(actions::allowListening) { Text("Turn off in Android's settings") }
+            TextButton(actions::allowListening) { Text(if (p.stopped) "Open Android's settings" else "Turn off in Android's settings") }
         } else {
             Text("Android lets an app see what is playing only if you give it notification access.", style = MaterialTheme.typography.bodyMedium)
             MainButton("Allow access", modifier = Modifier.padding(vertical = 10.dp), onClick = actions::allowListening)

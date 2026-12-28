@@ -124,11 +124,11 @@ class MusicViewModel(app: Application, private val handle: SavedStateHandle) : A
     // The phone
 
     private val checks = MutableStateFlow(0)
-    val phone: StateFlow<PhoneState> = combine(checks, Listener.connected, history.changes) { _, connected, _ -> connected }.mapLatest { connected ->
-        withContext(io) { PhoneState(Listener.allowed(music), connected, Players.find(music, history.heardApps() + settings.value.apps.keys)) }
+    val phone: StateFlow<PhoneState> = combine(checks, Listener.connected, Listener.stopped, history.changes) { _, connected, stopped, _ -> connected to stopped }.mapLatest { (connected, stopped) ->
+        withContext(io) { PhoneState(Listener.allowed(music), connected, stopped && !connected, Players.find(music, history.heardApps() + settings.value.apps.keys)) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PhoneState())
     fun checkPhone() { Listener.wake(music); checks.value++ }
-    override fun wakeListener() { checkPhone(); notices.value = Notice("Asked Android to start listening again.") }
+    override fun wakeListener() { Listener.restart(music); checkPhone(); notices.value = Notice("Asked Android to start listening again.") }
 
     // Changes
 

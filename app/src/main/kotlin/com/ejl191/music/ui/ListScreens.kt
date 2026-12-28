@@ -83,6 +83,12 @@ fun PlaysScreen(p: PlaysList, s: Screen, actions: Actions) = Column(Modifier.fil
     LaunchedEffect(p.order, p.view) { "${p.order} ${p.view}".let { if (it != seen) { seen = it; list.scrollToItem(0) } } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (s.phone.stopped) item("stopped") {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Android has stopped Deco Music from listening, so new plays are not being added.", Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Warning)
+                    TextButton({ actions.open(Page.Phone) }) { Text("Fix") }
+                }
+            }
             s.playing?.let { now -> item("now") { Now(now) } }
             if (p.plays.isEmpty()) item { Nothing(p.view) }
             items(p.plays.size) { i ->

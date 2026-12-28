@@ -51,6 +51,8 @@ A play counts by last.fm's rule: the song is longer than 30 seconds, and you hea
 
 The phone sees only what plays on it or through it. For anything you play elsewhere, upload a newer CSV file. When the phone and a file both have a play, it is counted once, as long as their times are within 10 minutes of each other.
 
+Android sometimes stops an app from listening, above all when the app is updated. Deco Music checks for that after an update, when you open it and every half hour, and has Android start again. If Android will not, the Plays tab says so and leads to what you can do. On Android 13 and older an app cannot ask for that, so there you have to turn access off and on again.
+
 If the switch for access is gray, Android is holding it back because the app did not come from a store. Tap it once, then open the app's info page, tap the three dots and choose Allow restricted settings.
 
 ## How songs are counted

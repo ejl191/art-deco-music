@@ -21,9 +21,11 @@ import com.ejl191.music.core.Ear
 import com.ejl191.music.core.Sound
 import com.ejl191.music.core.Track
 import com.ejl191.music.widget.MusicWidget
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * Notes the songs that other apps on this phone play. Android runs it while the person allows notification access, which is
@@ -42,6 +44,8 @@ class Listener : NotificationListenerService() {
             manager.addOnActiveSessionsChangedListener(sessionsChanged, me, handler)
             follow(manager.getActiveSessions(me))
             isConnected.value = true
+            isStopped.value = false
+            Watch.start(this)
         } catch (_: SecurityException) { // Access was withdrawn at that very moment.
             isConnected.value = false
         }
@@ -115,12 +119,44 @@ class Listener : NotificationListenerService() {
         internal var clock: () -> Long = { System.currentTimeMillis() / 1000 } // Tests supply a clock that keeps up with their own.
         /** Whether Android is running this now. */
         val connected: StateFlow<Boolean> = isConnected
+        private val isStopped = MutableStateFlow(false)
+        /** Access is allowed, but Android does not run this, not even when asked to. */
+        val stopped: StateFlow<Boolean> = isStopped
+
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val reviving = Mutex()
+        /** How long Android gets to start this by itself. After an update it waits ten seconds before it tries. */
+        internal var patience = 15_000L
 
         private fun name(context: Context) = ComponentName(context, Listener::class.java)
         fun allowed(context: Context) = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
-        /** Asks Android to start listening again, in case it stopped. */
-        fun wake(context: Context) { if (allowed(context) && !isConnected.value) runCatching { requestRebind(name(context)) } }
+        /** Makes sure that Android is listening, or starts again soon. */
+        fun wake(context: Context) { if (allowed(context) && !isConnected.value) scope.launch { revive(context.applicationContext) } }
+
+        /** Waits for Android to start this, and has it start over if it does not. */
+        suspend fun revive(context: Context) {
+            if (!reviving.tryLock()) return // Already at it.
+            try {
+                if (starts() || !allowed(context)) return
+                restart(context)
+                isStopped.value = !starts() && allowed(context)
+            } finally {
+                reviving.unlock()
+            }
+        }
+        private suspend fun starts() = withTimeoutOrNull(patience) { isConnected.first { it } } != null
+
+        /**
+         * Android ignores a request to start again unless the app had itself asked to be stopped, even if Android was the one that
+         * stopped it. So this asks for both. Before Android 14 an app can only ask to be stopped while it is running, and there
+         * the person has to turn access off and on.
+         */
+        fun restart(context: Context) {
+            if (!allowed(context) || isConnected.value) return
+            if (Build.VERSION.SDK_INT >= 34) runCatching { requestUnbind(name(context)) }
+            runCatching { requestRebind(name(context)) }
+        }
 
         /** Android's own screen for allowing or withdrawing access, most direct first. */
         fun screens(context: Context): List<Intent> = listOfNotNull(

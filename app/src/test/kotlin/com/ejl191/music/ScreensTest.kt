@@ -44,6 +44,7 @@ class ScreensTest {
         override fun removeUpload(upload: Upload) { asked += "remove ${upload.id}" }
         override fun removeEverything() { asked += "remove everything" }
         override fun allowListening() { asked += "allow" }
+        override fun wakeListener() { asked += "wake" }
         override fun web(address: String) { asked += address }
         override fun update(change: (Settings) -> Settings) { screen = screen.copy(settings = change(screen.settings)) }
     }
@@ -304,13 +305,23 @@ class ScreensTest {
         shot("phone-off")
         reach("Allow access").performClick()
         assertEquals("allow", asked.last())
-        screen = screen.copy(phone = PhoneState(true, true, listOf(PlayerApp("com.spotify.music", "Spotify", true), PlayerApp("com.google.android.apps.youtube.music", "YouTube Music", true), PlayerApp("com.android.chrome", "Chrome", false))))
+        screen = screen.copy(phone = PhoneState(true, true, false, listOf(PlayerApp("com.spotify.music", "Spotify", true), PlayerApp("com.google.android.apps.youtube.music", "YouTube Music", true), PlayerApp("com.android.chrome", "Chrome", false))))
         shot("phone-on")
         reach("Chrome").performClick()
         assertTrue(screen.settings.counts("com.android.chrome"))
         screen = screen.copy(phone = screen.phone.copy(connected = false))
-        rule.onNodeWithText("Try again").assertExists()
-        actions.back()
+        rule.onNodeWithText("Start again").assertDoesNotExist()
+        screen = screen.copy(phone = screen.phone.copy(stopped = true))
+        rule.waitForIdle()
+        reach("Start again").performClick()
+        assertEquals("wake", asked.last())
+        rule.onNodeWithText("This Phone").performScrollTo()
+        shot("phone-stopped")
+        actions.show(Tab.PLAYS)
+        shot("plays-stopped")
+        tap("Fix")
+        assertEquals(listOf<Page>(Page.Phone), screen.place.pages)
+        actions.show(Tab.SETTINGS)
         reach("Sources").performClick()
         shot("sources")
     }
